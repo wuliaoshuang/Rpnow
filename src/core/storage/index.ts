@@ -120,9 +120,17 @@ export class SettingsStore {
 
 export const settingsStore = new SettingsStore();
 
+/**
+ * Novel version history lives under this prefix. It is local-only safety
+ * data: it is neither exported into a backup file nor overwritten by one
+ * (otherwise restoring a backup could wipe the very snapshots that protect
+ * the books it replaces).
+ */
+const LOCAL_ONLY_PREFIX = 'rpnow:novel:history:';
+
 /** Export the whole app state as one portable JSON document. */
 export async function exportAll(): Promise<Blob> {
-  const keys = await idbStorage.keys('rpnow:');
+  const keys = (await idbStorage.keys('rpnow:')).filter((k) => !k.startsWith(LOCAL_ONLY_PREFIX));
   const data: Record<string, unknown> = {};
   for (const k of keys) data[k] = await idbStorage.get(k);
   const settings: Record<string, unknown> = {};
@@ -146,18 +154,31 @@ export async function exportAll(): Promise<Blob> {
  * API keys are included deliberately (a backup that loses credentials is not a
  * backup), so the UI must warn before writing the file.
  */
-export async function importAll(blob: Blob): Promise<void> {
+export async function importAll(
+  blob: Blob,
+  opts: {
+    /**
+     * Called with the parsed backup data before anything is written. Throwing
+     * aborts the import (used to snapshot local novels first).
+     */
+    beforeWrite?: (data: Record<string, unknown>) => Promise<void>;
+  } = {},
+): Promise<void> {
   const doc = JSON.parse(await blob.text()) as {
     format?: string;
     data?: Record<string, unknown>;
     settings?: Record<string, unknown>;
   };
   if (doc.format !== 'rpnow-backup/1') throw new Error('不是 RPNow 的备份文件');
+  await opts.beforeWrite?.(doc.data ?? {});
   // O02: local restore pauses writes too, so nothing lands mid-restore.
   setWritesPaused(true);
   try {
     await runAsRestoreWrite(async () => {
-      for (const [k, v] of Object.entries(doc.data ?? {})) await idbStorage.set(k, v);
+      for (const [k, v] of Object.entries(doc.data ?? {})) {
+        if (k.startsWith(LOCAL_ONLY_PREFIX)) continue;
+        await idbStorage.set(k, v);
+      }
     });
     for (const [k, v] of Object.entries(doc.settings ?? {})) {
       localStorage.setItem(k, JSON.stringify(v));

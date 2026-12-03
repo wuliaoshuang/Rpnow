@@ -9,9 +9,11 @@
 */
 
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
 Download,
 FileText,
+History,
 ListOrdered,
 MoreHorizontal,
 Search,
@@ -45,6 +47,10 @@ import { toast} from '@/components/ui/toast.js';
 import { confirmAction} from '@/components/ui/confirm.js';
 import { cn} from '@/lib/utils.js';
 import type { Route} from '@/components/layout/AppShell.js';
+import { HISTORY_LIMITS } from '@/core/novel/history.js';
+import { guardedDeleteBooks, guardedShelfReplace, liveNovel, mutateBook } from './history-actions.js';
+import { NovelHistoryOverlay } from './NovelHistory.js';
+import { paperProps, useNovelPaper } from './paper.js';
 
 function escapeHtml(s: string): string {
 return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -61,7 +67,7 @@ return renderer?.render(content, { styleScope: '.rp-md'})?? escapeHtml(content);
 return escapeHtml(content);
 }
 }, [content, renderer]);
-return <div className="rp-md text-[12.5px] leading-relaxed" dangerouslySetInnerHTML={{ __html: html}} />;
+return <div className="rp-md nv-serif text-[15px] leading-[1.8]" dangerouslySetInnerHTML={{ __html: html}} />;
 }
 
 /** Muted, book-like cover palette (low saturation — no neon). One colour per title, stable. */
@@ -106,7 +112,7 @@ export function BookCover({ title, words, className }: { title: string; words: n
       {/* inner frame */}
       <div className="pointer-events-none absolute inset-[7px] left-[12px] rounded-[3px] border border-white/25" />
       <div className="absolute inset-x-3 left-[12px] top-[16%] flex flex-col items-center px-1 text-center">
-        <p className="line-clamp-4 text-[15px] font-bold leading-snug text-white drop-shadow-sm">{title || '无题'}</p>
+        <p className="nv-serif line-clamp-4 text-[15px] font-bold leading-snug text-white drop-shadow-sm">{title || '无题'}</p>
         <span className="mt-2 h-px w-6 bg-white/60" />
       </div>
       <p className="absolute inset-x-3 bottom-2.5 left-[12px] text-center text-[10px] tracking-wide text-white/70">
@@ -125,9 +131,9 @@ const pct = Math.min(100, Math.round((done / goal) * 100));
 return (
 <div className={className}>
 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--rp-bg-sunken)]">
-<div className="h-full rounded-full bg-[var(--rp-accent)] transition-all" style={{ width: `${pct}%`}} />
+<div className="h-full rounded-full bg-[var(--rp-accent)] transition-[width]" style={{ width: `${pct}%`}} />
 </div>
-<p className="mt-1 text-[10.5px] text-[var(--rp-fg-subtle)]">
+<p className="nv-meta mt-1.5 tabular-nums">
 已写 {done.toLocaleString()} / 目标 {goal.toLocaleString()} 字 · {pct}%
 </p>
 </div>
@@ -140,14 +146,19 @@ const novel = useApp((s) => s.novel);
 const saveNovel = useApp((s) => s.saveNovel);
 const book = novel.books.find((b) => b.id === novel.activeBookId)?? null;
 
-const updateBook = React.useCallback(
-(fn: (b: NovelBook) => NovelBook) => {
-if (!book) return;
-const next = {...fn(book), updatedAt: Date.now()};
-void saveNovel({...novel, books: novel.books.map((b) => (b.id === next.id? next: b))});
-},
-[book, novel, saveNovel],
-);
+  /**
+   * Non-destructive book update. Always applied to the LATEST store state, so
+   * two updates in the same tick (or one made from a long-running loop) never
+   * overwrite each other with a stale copy.
+   */
+  const bookId = book?.id;
+  const updateBook = React.useCallback(
+    (fn: (b: NovelBook) => NovelBook) => {
+      if (!bookId) return;
+      void mutateBook(bookId, fn);
+    },
+    [bookId],
+  );
 
 const createBook = React.useCallback(() => {
 const b = newBook({ title: '无题'});
@@ -155,33 +166,20 @@ void saveNovel({ books: [...novel.books, b], activeBookId: b.id});
 return b;
 }, [novel, saveNovel]);
 
-const deleteBook = React.useCallback(
-(id: string) => {
-const books = novel.books.filter((b) => b.id!== id);
-void saveNovel({ books, activeBookId: books[0]?.id});
-},
-[novel, saveNovel],
-);
+  /**
+   * Delete books in ONE save. Each book is snapshotted first and moves to
+   * 最近删除 (recoverable); if the snapshot cannot be written nothing is deleted.
+   */
+  const deleteBooks = React.useCallback((ids: ReadonlySet<string>) => guardedDeleteBooks(ids), []);
 
-/**
- * Delete several books in ONE save. (Calling deleteBook in a loop is wrong:
- * each call closes over the same stale `novel` snapshot, so only the last
- * deletion survives.)
- */
-const deleteBooks = React.useCallback(
-(ids: ReadonlySet<string>) => {
-const books = novel.books.filter((b) => !ids.has(b.id));
-void saveNovel({ books, activeBookId: books[0]?.id});
-},
-[novel, saveNovel],
-);
+  const deleteBook = React.useCallback((id: string) => guardedDeleteBooks(new Set([id])), []);
 
-const openBook = React.useCallback(
-(id: string) => {
-void saveNovel({ ...novel, activeBookId: id });
-},
-[novel, saveNovel],
-);
+  const openBook = React.useCallback(
+    (id: string) => {
+      void saveNovel({ ...liveNovel(), activeBookId: id });
+    },
+    [saveNovel],
+  );
 
 return { novel, book, saveNovel, updateBook, createBook, deleteBook, deleteBooks, openBook };
 }
@@ -196,6 +194,22 @@ a.click();
 URL.revokeObjectURL(url);
 }
 
+/**
+* Import an exported TXT as a NEW book (asks first). Shared by the book menu
+* and the bookshelf, always against the latest shelf.
+*/
+export async function importBookFromTxt(file: File): Promise<void> {
+if (!(await confirmAction({ title: '导入这个文件？', description: `会用「${file.name}」新建一本书，书架上已有的书不受影响。`, confirmText: '导入'}))) return;
+try {
+const parsed = parseBookTxt(await file.text(), `book_${Date.now()}`);
+const live = liveNovel();
+await useApp.getState().saveNovel({ books: [...live.books, parsed], activeBookId: parsed.id});
+toast.success('导入成功', parsed.title);
+} catch (err) {
+toast.error('导入失败', err instanceof Error? err.message: String(err));
+}
+}
+
 const PERSONAS = [
 { id: 'public', label: '吃瓜群众', desc: '关注爽点、代入感、是否无聊'},
 { id: 'veteran', label: '十年老书虫', desc: '阅书无数、眼光独到、深挖逻辑'},
@@ -208,7 +222,7 @@ const PERSONAS = [
 * so no page has to wire them.
 */
 export function NovelBookMenu() {
-const { book, saveNovel, novel} = useNovelBook();
+const { book} = useNovelBook();
 const connections = useApp((s) => s.llmConnections);
 const settings = useApp((s) => s.settings);
 const llm = useLLM();
@@ -217,6 +231,8 @@ const [reviewOpen, setReviewOpen] = React.useState(false);
 const [reviews, setReviews] = React.useState<Record<string, string>>({});
 const [reviewing, setReviewing] = React.useState(false);
 const fileRef = React.useRef<HTMLInputElement | null>(null);
+const [historyOpen, setHistoryOpen] = React.useState(false);
+const paper = useNovelPaper();
 
 const runReview = async () => {
 if (!book) return;
@@ -262,16 +278,7 @@ setReviews((r) => ({...r, [persona.id]: `点评失败: ${err instanceof Error? e
 setReviewing(false);
 };
 
-const importTxt = async (file: File) => {
-if (!(await confirmAction({ title: '确认操作', description: `确定要导入文件 "${file.name}" 吗？这将创建一本新书。`}))) return;
-try {
-const parsed = parseBookTxt(await file.text(), `book_${Date.now()}`);
-void saveNovel({ books: [...novel.books, parsed], activeBookId: parsed.id});
-toast.success('导入成功', parsed.title);
-} catch (err) {
-toast.error('导入失败', err instanceof Error? err.message: String(err));
-}
-};
+const importTxt = importBookFromTxt;
 
 if (!book) return null;
 
@@ -279,8 +286,8 @@ return (
 <>
 <DropdownMenu>
 <DropdownMenuTrigger asChild>
-<Button size="icon-sm" variant="ghost" className="shrink-0 rounded-full" aria-label="更多操作">
-<MoreHorizontal className="size-4" aria-hidden="true" />
+<Button size="icon-touch" variant="ghost" className="shrink-0 rounded-full" aria-label="更多操作">
+<MoreHorizontal className="size-5" aria-hidden="true" />
 </Button>
 </DropdownMenuTrigger>
 <DropdownMenuContent align="end">
@@ -304,13 +311,24 @@ toast.success('已导出 Markdown');
 <Upload className="size-3.5" aria-hidden="true" /> 导入 TXT
 </DropdownMenuItem>
 <DropdownMenuItem onClick={() => setReviewOpen(true)}>书评团</DropdownMenuItem>
+<DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+<History className="size-3.5" aria-hidden="true" /> 本书历史 / 已删章节
+</DropdownMenuItem>
 <DropdownMenuSeparator />
 <DropdownMenuItem
 destructive
 onClick={async () => {
-if (await confirmAction({ title: '确认操作', description: '确定要清空所有小说内容、角色和设定吗？此操作不可恢复。'})) {
-void saveNovel({ books: [], activeBookId: undefined});
-toast.success('已清空全部内容');
+if (
+  await confirmAction({
+    title: '清空全部小说？',
+    description: `所有书会从书架拿掉，先放进「最近删除的书」，${HISTORY_LIMITS.deletedBookDays} 天内可以在书架恢复。`,
+    confirmText: '清空',
+    destructive: true,
+  })
+) {
+  if (await guardedShelfReplace({ books: [], activeBookId: undefined }, '清空全部小说前')) {
+    toast.success('已清空', '书在「最近删除的书」里');
+  }
 }
 }}
 >
@@ -329,46 +347,47 @@ if (f) void importTxt(f);
 e.target.value = '';
 }}
 />
-{reviewOpen && (
+{historyOpen && <NovelHistoryOverlay book={book} onClose={() => setHistoryOpen(false)} />}
+{reviewOpen &&
+createPortal(
 <div
 role="dialog"
 aria-label="书评团"
-className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 backdrop-blur-[2px] sm:items-center"
-onClick={() => setReviewOpen(false)}
+data-novel-review
+{...paperProps(
+paper,
+'fixed inset-0 z-50 flex flex-col pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pt-[env(safe-area-inset-top,0px)]',
+)}
 >
-<div
-className="flex max-h-[86vh] w-[min(46rem,100%)] flex-col overflow-hidden rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] shadow-rp"
-onClick={(e) => e.stopPropagation()}
->
-<div className="border-b border-[var(--rp-border)] px-4 py-3">
-<p className="text-[13px] font-semibold">书评团</p>
-<p className="text-[11px] text-[var(--rp-fg-subtle)]">三位读者通读全书后，各写一份点评</p>
+<div className="shrink-0 border-b border-[var(--nv-rule)] bg-[var(--nv-paper-raised)] px-4 py-3">
+<p className="nv-serif text-[17px] font-semibold">书评团</p>
+<p className="nv-meta mt-0.5">三位读者通读全书后，各写一份点评。点「开始评审」才会调用模型。</p>
 </div>
-<div className="rp-scroll flex-1 space-y-3 overflow-y-auto p-3">
+<div className="rp-scroll min-h-0 flex-1 overflow-y-auto px-4">
 {PERSONAS.map((persona) => (
-<div key={persona.id} className="rounded-2xl border border-[var(--rp-border)] p-3">
-<p className="text-[12.5px] font-medium">{persona.label}</p>
-<p className="text-[10.5px] text-[var(--rp-fg-subtle)]">{persona.desc}</p>
-<div className="mt-2 text-[12px] leading-relaxed text-[var(--rp-fg)]">
+<section key={persona.id} className="nv-row py-4">
+<p className="nv-serif text-[16px] font-semibold">{persona.label}</p>
+<p className="nv-meta mt-0.5">{persona.desc}</p>
+<div className="mt-2 text-[14px] leading-relaxed text-[var(--nv-ink)]">
 {reviews[persona.id]? (
-<pre className="whitespace-pre-wrap font-sans">{reviews[persona.id]}</pre>
+<pre className="nv-serif whitespace-pre-wrap [overflow-wrap:anywhere]">{reviews[persona.id]}</pre>
 ): (
-<p className="text-[var(--rp-fg-subtle)]">尚未评审。</p>
+<p className="text-[var(--nv-ink-muted)]">尚未评审。</p>
 )}
 </div>
-</div>
+</section>
 ))}
 </div>
-<div className="flex justify-end gap-2 border-t border-[var(--rp-border)] px-3 py-2">
-<Button size="sm" variant="ghost" className="rounded-full" onClick={() => setReviewOpen(false)}>
+<div className="flex shrink-0 gap-2 border-t border-[var(--nv-rule)] bg-[var(--nv-paper-raised)] px-4 py-3">
+<Button size="touch" variant="ghost" className="flex-1 rounded-full" onClick={() => setReviewOpen(false)}>
 关闭
 </Button>
-<Button size="sm" className="rounded-full" onClick={() => void runReview()} disabled={reviewing ||!llm}>
+<Button size="touch" className="flex-1 rounded-full" onClick={() => void runReview()} disabled={reviewing ||!llm}>
 {reviewing? '评审中...': '开始评审'}
 </Button>
 </div>
-</div>
-</div>
+</div>,
+document.body,
 )}
 </>
 );
@@ -389,7 +408,7 @@ export function NovelTabBar({ route, onNavigate}: { route: Route; onNavigate: (r
 return (
 <nav
 aria-label="小说分区"
-className="flex shrink-0 items-stretch border-t border-[var(--rp-border)] bg-[var(--rp-bg)] pb-[env(safe-area-inset-bottom,0px)]"
+className="flex shrink-0 items-stretch border-t border-[var(--nv-rule)] bg-[var(--nv-paper-raised)] pb-[env(safe-area-inset-bottom,0px)]"
 >
 {SECTIONS.map((s) => {
 const Icon = s.icon;
@@ -401,8 +420,8 @@ type="button"
 onClick={() => onNavigate(s.route)}
 aria-current={active? 'page': undefined}
 className={cn(
-'flex flex-1 cursor-pointer flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors',
-active? 'text-[var(--rp-accent)]': 'text-[var(--rp-fg-muted)] hover:text-[var(--rp-fg)]',
+'nv-tap flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 py-2 text-[12px] font-medium transition-colors',
+active? 'text-[var(--nv-accent)]': 'text-[var(--nv-ink-muted)]',
 )}
 >
 <Icon className="size-5" aria-hidden="true" />
@@ -414,21 +433,21 @@ active? 'text-[var(--rp-accent)]': 'text-[var(--rp-fg-muted)] hover:text-[var(--
 );
 }
 
-/** Small book identity line used at the top of book pages (cover + title + stats). */
+/** Book identity line at the top of book pages: small cover, serif title, quiet stats. */
 export function NovelBookIdentity({ book}: { book: NovelBook}) {
 const words = totalWords(book);
 return (
-<div className="flex items-center gap-2.5">
+<div className="flex items-center gap-3" data-novel-identity>
 <div
-className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[16px] font-bold text-white shadow-sm"
+className="nv-serif flex h-14 w-10 shrink-0 items-center justify-center rounded-[4px] text-[17px] font-bold text-white shadow-sm"
 style={coverStyle(book.title)}
 aria-hidden="true"
 >
 {(book.title || '无').slice(0, 1)}
 </div>
 <div className="min-w-0 flex-1">
-<p className="truncate text-[14px] font-semibold leading-tight">{book.title || '无题'}</p>
-<p className="mt-0.5 truncate text-[11px] text-[var(--rp-fg-subtle)]">
+<p className="nv-serif truncate text-[19px] font-semibold leading-tight">{book.title || '无题'}</p>
+<p className="nv-meta mt-1 truncate tabular-nums">
 {book.chapters.length} 章 · {words.toLocaleString()} 字
 {(book.wordGoal?? 0) > 0? ` · 目标 ${Math.min(100, Math.round((words / book.wordGoal!) * 100))}%`: ''}
 </p>
@@ -437,3 +456,15 @@ aria-hidden="true"
 );
 }
 
+/** Shared empty state when no book is open. */
+export function NoBook({ onNavigate}: { onNavigate: (r: Route) => void}) {
+return (
+<div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+<p className="nv-serif text-[17px] text-[var(--nv-ink)]">还没有打开的书</p>
+<p className="nv-meta">先去书架新建一本，或者点一本书打开。</p>
+<Button size="touch" className="rounded-full px-6" onClick={() => onNavigate('novel')}>
+去书架
+</Button>
+</div>
+);
+}

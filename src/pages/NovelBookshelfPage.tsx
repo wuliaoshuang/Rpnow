@@ -11,14 +11,22 @@
  * nothing else on a card competes with them (Law 1/2); delete is a
  * destructive action, not the page's primary action, so it lives only in the
  * selection bar (Law 8).
+ *
+ * Batch 2: on the novel paper. One job per row — search / sort + 新建 / the
+ * shelf. 导入 TXT sits in the row's 更多 menu.
  */
 
 import * as React from 'react';
-import { BookOpenText, Check, Plus, Search, Trash2, X } from 'lucide-react';
-import { useNovelBook, BookCover } from './novel/shared.js';
+import { Check, MoreHorizontal, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { useNovelBook, BookCover, importBookFromTxt } from './novel/shared.js';
+import { NovelRoot } from './novel/paper.js';
 import { totalWords } from '@/core/novel/types.js';
+import { HISTORY_LIMITS } from '@/core/novel/history.js';
+import { DeletedBooksEntry } from './novel/DeletedBooks.js';
+import { toast } from '@/components/ui/toast.js';
 import { Button } from '@/components/ui/button';
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/input';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/misc.js';
 import { confirmAction } from '@/components/ui/confirm.js';
 import type { Route } from '@/components/layout/AppShell.js';
 
@@ -33,6 +41,7 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
   const selecting = selectedIds.size > 0;
   const longPressTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = React.useRef(false);
+  const fileRef = React.useRef<HTMLInputElement | null>(null);
 
   const clearLongPress = React.useCallback(() => {
     if (longPressTimer.current) {
@@ -56,9 +65,19 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
     const count = selectedIds.size;
     if (count === 0) return;
     const label = count === 1 ? `《${novel.books.find((b) => selectedIds.has(b.id))?.title ?? ''}》` : `${count} 本书`;
-    if (await confirmAction({ title: '确认操作', description: `确定删除${label}？此操作无法撤销。` })) {
-      deleteBooks(selectedIds);
-      setSelectedIds(new Set());
+    if (
+      await confirmAction({
+        title: `删除${label}？`,
+        description: `删掉的书会放进书架底部的「最近删除的书」，${HISTORY_LIMITS.deletedBookDays} 天内可以恢复。`,
+        confirmText: '删除',
+        destructive: true,
+      })
+    ) {
+      // Snapshot first; when it cannot be written nothing is deleted (the user is told).
+      if (await deleteBooks(selectedIds)) {
+        setSelectedIds(new Set());
+        toast.success('已删除', '在「最近删除的书」里可以恢复');
+      }
     }
   }, [selectedIds, novel.books, deleteBooks]);
 
@@ -72,41 +91,60 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
     return sorted;
   }, [novel.books, bookQuery, bookSort]);
 
+  const newBookAndOpen = () => {
+    createBook();
+    onNavigate('novel-settings');
+  };
+
+  const fileInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      accept=".txt"
+      className="hidden"
+      data-shelf-import
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) void importBookFromTxt(f);
+        e.target.value = '';
+      }}
+    />
+  );
+
   if (novel.books.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <BookOpenText className="size-10 text-[var(--rp-fg-subtle)]" aria-hidden="true" />
-        <p className="text-[13px] text-[var(--rp-fg-muted)]">还没有书籍。新建一本开始写作。</p>
-        <Button
-          className="rounded-full"
-          onClick={() => {
-            createBook();
-            onNavigate('novel-settings');
-          }}
-        >
-          <Plus className="size-3.5" aria-hidden="true" /> 新建书籍
+      <NovelRoot className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+        <p className="nv-serif text-[20px] font-semibold">书架还是空的</p>
+        <p className="nv-meta">新建一本开始写，或者导入之前导出的 TXT。</p>
+        <Button size="touch" className="h-12 w-full max-w-xs rounded-full text-[15px]" onClick={newBookAndOpen}>
+          <Plus className="size-4" aria-hidden="true" /> 新建书籍
         </Button>
-      </div>
+        <Button size="touch" variant="ghost" className="w-full max-w-xs rounded-full" onClick={() => fileRef.current?.click()}>
+          <Upload className="size-4" aria-hidden="true" /> 导入 TXT
+        </Button>
+        {fileInput}
+        <DeletedBooksEntry className="mt-4 w-full max-w-xs text-left" />
+      </NovelRoot>
     );
   }
 
   return (
-    <div className="relative h-full min-h-0">
-      <div className="rp-scroll h-full min-h-0 overflow-y-auto p-3 pb-20 sm:p-4 sm:pb-20">
-        <div className="space-y-3">
+    <NovelRoot className="relative h-full min-h-0">
+      <div className="rp-scroll h-full min-h-0 overflow-y-auto overflow-x-hidden px-4 pb-24 pt-4">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--nv-ink-subtle)]" aria-hidden="true" />
+            <Input
+              value={bookQuery}
+              onChange={(e) => setBookQuery(e.target.value)}
+              placeholder="搜索书名 / 世界观"
+              aria-label="搜索书籍"
+              className="h-11 rounded-full pl-10"
+            />
+          </div>
           <div className="flex items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--rp-fg-subtle)]" aria-hidden="true" />
-              <Input
-                value={bookQuery}
-                onChange={(e) => setBookQuery(e.target.value)}
-                placeholder="搜索书名 / 世界观"
-                aria-label="搜索书籍"
-                className="rounded-full pl-8"
-              />
-            </div>
             <Select value={bookSort} onValueChange={(v) => setBookSort(v as typeof bookSort)}>
-              <SelectTrigger className="w-[118px] shrink-0 rounded-full" aria-label="排序方式">
+              <SelectTrigger className="h-11 w-[124px] shrink-0 rounded-full" aria-label="排序方式">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -115,29 +153,29 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
                 <SelectItem value="chapters">章节最多</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex items-center justify-between">
-            <p className="text-[12.5px] font-semibold">
-              书架 <span className="font-normal text-[var(--rp-fg-subtle)]">· {novel.books.length} 本</span>
-            </p>
-            <Button
-              size="sm"
-              className="rounded-full"
-              onClick={() => {
-                createBook();
-                onNavigate('novel-settings');
-              }}
-            >
-              <Plus className="size-3.5" aria-hidden="true" /> 新建书籍
+            <p className="nv-meta min-w-0 flex-1 truncate tabular-nums">共 {novel.books.length} 本</p>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-touch" variant="ghost" className="shrink-0 rounded-full" aria-label="书架的更多操作">
+                  <MoreHorizontal className="size-5" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="min-h-11" onClick={() => fileRef.current?.click()}>
+                  <Upload className="size-4" aria-hidden="true" /> 导入 TXT
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="touch" className="shrink-0 rounded-full" onClick={newBookAndOpen}>
+              <Plus className="size-4" aria-hidden="true" /> 新建书籍
             </Button>
           </div>
-          {selecting && (
-            <p className="text-[12px] text-[var(--rp-fg-muted)]">长按一本书可进入多选，点选更多书，再点下方删除。</p>
-          )}
+          {fileInput}
+          {selecting && <p className="nv-meta">已进入多选：继续点选要删的书，再点下方的删除。</p>}
           {visibleBooks.length === 0 ? (
-            <p className="py-8 text-center text-[12px] text-[var(--rp-fg-muted)]">没有找到匹配的书。</p>
+            <p className="py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到匹配的书。</p>
           ) : (
-            <ul className="grid grid-cols-3 gap-x-3 gap-y-4">
+            <ul className="grid grid-cols-3 gap-x-4 gap-y-5">
               {visibleBooks.map((b) => {
                 const bw = totalWords(b);
                 const isActive = b.id === novel.activeBookId;
@@ -177,22 +215,22 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
                         <BookCover
                           title={b.title}
                           words={bw}
-                          className={`relative aspect-[2/3] w-full overflow-hidden rounded-lg shadow-md transition-all ${isSelected ? 'ring-2 ring-[var(--rp-accent)] ring-offset-2 ring-offset-[var(--rp-bg)]' : ''}`}
+                          className={`relative aspect-[2/3] w-full overflow-hidden rounded-[5px] shadow-[var(--nv-shadow)] transition-shadow ${isSelected ? 'ring-2 ring-[var(--nv-accent)] ring-offset-2 ring-offset-[var(--nv-paper)]' : ''}`}
                         />
                         {isSelected && (
-                          <span className="absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-[var(--rp-accent)] text-[var(--rp-accent-fg)] shadow">
+                          <span className="absolute right-1.5 top-1.5 z-10 flex size-5 items-center justify-center rounded-full bg-[var(--nv-accent)] text-[var(--nv-accent-fg)] shadow">
                             <Check className="size-3" aria-hidden="true" />
                           </span>
                         )}
                         {isActive && !isSelected && (
-                          <span className="absolute right-1.5 top-1.5 rounded-full bg-[var(--rp-accent)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--rp-accent-fg)] shadow">
-                            当前
+                          <span className="absolute right-1.5 top-1.5 rounded-full bg-[var(--nv-paper-raised)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--nv-ink)] shadow">
+                            在读
                           </span>
                         )}
-                        {isSelected && <span className="absolute inset-0 rounded-lg bg-black/25" aria-hidden="true" />}
+                        {isSelected && <span className="absolute inset-0 rounded-[5px] bg-black/25" aria-hidden="true" />}
                       </span>
-                      <span className="mt-1.5 block truncate text-[12px] font-medium leading-tight">{b.title || '无题'}</span>
-                      <span className="mt-0.5 block text-[10.5px] text-[var(--rp-fg-subtle)]">
+                      <span className="nv-serif mt-2 block truncate text-[14px] font-medium leading-tight">{b.title || '无题'}</span>
+                      <span className="nv-meta mt-0.5 block truncate tabular-nums">
                         {b.chapters.length} 章 · {bw.toLocaleString()} 字
                       </span>
                     </button>
@@ -201,21 +239,22 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
               })}
             </ul>
           )}
+          {!selecting && <DeletedBooksEntry className="pt-2" />}
         </div>
       </div>
       {selecting && (
-        <div className="absolute inset-x-0 bottom-0 border-t border-[var(--rp-border)] bg-[var(--rp-bg-elevated)]/95 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.25)] backdrop-blur">
+        <div className="absolute inset-x-0 bottom-0 border-t border-[var(--nv-rule)] bg-[var(--nv-paper-raised)] px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 shadow-[var(--nv-shadow)]">
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setSelectedIds(new Set())}>
-              <X className="size-3.5" aria-hidden="true" /> 取消
+            <Button variant="ghost" size="touch" className="rounded-full" onClick={() => setSelectedIds(new Set())}>
+              <X className="size-4" aria-hidden="true" /> 取消
             </Button>
-            <span className="min-w-0 flex-1 text-center text-[12.5px] text-[var(--rp-fg-muted)]">已选 {selectedIds.size} 本</span>
-            <Button variant="destructive" size="sm" className="rounded-full" onClick={handleDeleteSelected}>
-              <Trash2 className="size-3.5" aria-hidden="true" /> 删除
+            <span className="min-w-0 flex-1 text-center text-[14px] text-[var(--nv-ink-muted)]">已选 {selectedIds.size} 本</span>
+            <Button variant="destructive" size="touch" className="nv-danger-btn rounded-full" onClick={handleDeleteSelected}>
+              <Trash2 className="size-4" aria-hidden="true" /> 删除
             </Button>
           </div>
         </div>
       )}
-    </div>
+    </NovelRoot>
   );
 }

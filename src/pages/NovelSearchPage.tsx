@@ -1,164 +1,241 @@
 /**
- * Novel search (route `novel-search`).
+ * Novel search / 查找 (route `novel-search`).
  *
  * One job: find and replace across the whole book. Regex search with
- * context snippets; tapping a match opens that chapter on the chapters page.
+ * context snippets; tapping a match opens that chapter in the reader.
+ *
+ * Reader look (batch 2): one thing per row — 查找 field, 替换 field, the
+ * primary 查找全部 button; 替换当前 / 全部替换 only appear once there are
+ * matches, with 上一处 / 下一处 next to the "第 x / y 处" counter.
+ *
+ * Every replacement snapshots the chapter first (查找替换前), like every
+ * other change to a chapter, so it can be undone from 历史版本.
  */
 
 import * as React from 'react';
-import { BookOpenText, Search } from 'lucide-react';
-import { useNovelBook, NovelTabBar, NovelBookIdentity } from './novel/shared.js';
-import { countWords } from '@/core/novel/types.js';
+import { ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { useNovelBook, NovelTabBar, NovelBookIdentity, NoBook } from './novel/shared.js';
+import { NovelRoot } from './novel/paper.js';
+import { NovelReader } from './novel/Reader.js';
+import { ChapterEditor } from './novel/ChapterEditor.js';
+import { NovelHistoryOverlay } from './novel/NovelHistory.js';
+import { guardedChapterChange, liveBook } from './novel/history-actions.js';
+import { compileQuery, findMatches, replaceAllIn, replaceOne, type NovelMatch } from '@/core/novel/search.js';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, Label } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast.js';
 import { confirmAction } from '@/components/ui/confirm.js';
 import { cn } from '@/lib/utils.js';
 import type { Route } from '@/components/layout/AppShell.js';
 
 export function NovelSearchPage({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
-  const { book, updateBook } = useNovelBook();
+  const { book } = useNovelBook();
   const [searchQuery, setSearchQuery] = React.useState('');
   const [replaceQuery, setReplaceQuery] = React.useState('');
-  const [matches, setMatches] = React.useState<Array<{ chapter: number; index: number; context: string }>>([]);
+  const [matches, setMatches] = React.useState<NovelMatch[]>([]);
+  /** The query the listed matches were found with (null = nothing searched yet). */
+  const [searched, setSearched] = React.useState<string | null>(null);
   const [currentMatch, setCurrentMatch] = React.useState(0);
+  const [busy, setBusy] = React.useState(false);
+  const [readingIndex, setReadingIndex] = React.useState<number | null>(null);
+  const [editingIndex, setEditingIndex] = React.useState<number | null>(null);
+  const [historyIndex, setHistoryIndex] = React.useState<number | null>(null);
 
   if (!book) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <BookOpenText className="size-10 text-[var(--rp-fg-subtle)]" aria-hidden="true" />
-        <p className="text-[13px] text-[var(--rp-fg-muted)]">还没有书籍，先去书架新建一本。</p>
-        <Button className="rounded-full" onClick={() => onNavigate('novel')}>
-          去书架
-        </Button>
-      </div>
+      <NovelRoot className="h-full">
+        <NoBook onNavigate={onNavigate} />
+      </NovelRoot>
     );
   }
 
-  const performSearch = async () => {
-    if (!searchQuery.trim()) {
+  /** Search the LATEST book (after a replacement the closure's copy is stale). */
+  const performSearch = (keep = 0, query: string = searchQuery) => {
+    if (!query.trim()) {
       setMatches([]);
+      setSearched(null);
       return;
     }
-    let re: RegExp;
     try {
-      re = new RegExp(searchQuery, 'gi');
+      compileQuery(query);
     } catch (e) {
-      toast.error('正则表达式无效', e instanceof Error ? e.message : String(e));
+      toast.error('查找内容写得不对', e instanceof Error ? e.message : String(e));
       return;
     }
-    const found: Array<{ chapter: number; index: number; context: string }> = [];
-    book.chapters.forEach((chapter, ci) => {
-      const text = `${chapter.title}\n${chapter.content}`;
-      for (const m of text.matchAll(re)) {
-        const at = m.index ?? 0;
-        found.push({
-          chapter: ci,
-          index: found.length,
-          context: `${at > 10 ? '…' : ''}${text.slice(Math.max(0, at - 10), at + (m[0]?.length ?? 0) + 10)}${at + (m[0]?.length ?? 0) + 10 < text.length ? '…' : ''}`,
-        });
-      }
-    });
+    const found = findMatches(liveBook(book.id)?.chapters ?? [], query);
     setMatches(found);
-    setCurrentMatch(0);
+    setSearched(query);
+    setCurrentMatch(Math.min(keep, Math.max(0, found.length - 1)));
   };
 
   const replace = async (all: boolean) => {
-    if (!matches.length) return;
-    if (!(await confirmAction({ title: '确认操作', description: all ? `确定替换全部 ${matches.length} 处吗？` : '确定替换当前这一处吗？' }))) return;
-    const targets = all ? matches : [matches[currentMatch]];
-    const chapters = book.chapters.map((c) => ({ ...c, content: c.content }));
-    for (const target of targets) {
-      const chapter = chapters[target.chapter];
-      if (!chapter) continue;
-      chapter.content = chapter.content.replace(new RegExp(searchQuery, 'gi'), replaceQuery);
-      chapter.wordCount = countWords(chapter.content);
+    if (!matches.length || busy || searched === null) return;
+    const query = searched;
+    const target = matches[currentMatch];
+    if (!all && !target) return;
+    if (
+      !(await confirmAction({
+        title: all ? `替换全部 ${matches.length} 处？` : '替换当前这一处？',
+        description: '改之前的内容会先存进各章的「历史版本」，可以回退。',
+        confirmText: '替换',
+      }))
+    ) {
+      return;
     }
-    updateBook((b) => ({ ...b, chapters }));
-    performSearch();
+    setBusy(true);
+    try {
+      const chapterIndexes = all ? [...new Set(matches.map((m) => m.chapter))] : [target!.chapter];
+      let done = 0;
+      for (const ci of chapterIndexes) {
+        const ok = await guardedChapterChange(book.id, ci, '查找替换前', (b) => ({
+          ...b,
+          chapters: b.chapters.map((c, i) => {
+            if (i !== ci) return c;
+            return all ? replaceAllIn(c, query, replaceQuery) : replaceOne(c, target!, query, replaceQuery);
+          }),
+        }));
+        if (!ok) break;
+        done++;
+      }
+      if (done > 0) toast.success(all ? '已全部替换' : '已替换这一处', '改之前的内容在各章的「历史版本」里');
+    } finally {
+      setBusy(false);
+      performSearch(currentMatch, query);
+    }
   };
 
-  const jumpToMatch = (chapterIndex: number) => {
-    updateBook((b) => ({
-      ...b,
-      chapters: b.chapters.map((c, ci) => ({ ...c, isExpanded: ci === chapterIndex ? true : c.isExpanded })),
-    }));
-    onNavigate('novel-chapters');
-    window.setTimeout(() => {
-      document.getElementById(`novel-chapter-${chapterIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 200);
-  };
+  const step = (dir: -1 | 1) => setCurrentMatch((i) => (i + dir + matches.length) % matches.length);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="rp-scroll min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-        <div className="mx-auto max-w-2xl space-y-3">
+    <NovelRoot className="flex h-full min-h-0 flex-col">
+      <div className="rp-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-10 pt-4">
+        <div className="mx-auto max-w-2xl">
           <NovelBookIdentity book={book} />
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="查找内容（支持正则）" aria-label="查找内容" />
-              <Input value={replaceQuery} onChange={(e) => setReplaceQuery(e.target.value)} placeholder="替换为" aria-label="替换为" />
+          <div className="mt-5 space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="nv-find">查找</Label>
+              <Input
+                id="nv-find"
+                className="h-11"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') performSearch();
+                }}
+                placeholder="要找的字词"
+                aria-label="查找内容"
+                enterKeyHint="search"
+              />
+              <p className="nv-meta">不分大小写；支持正则写法，所以 . * ( ) 这类符号有特殊含义。</p>
             </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button size="sm" className="rounded-full" onClick={performSearch}>
-                <Search className="size-3.5" aria-hidden="true" /> 查找全部
-              </Button>
-              <Button size="sm" variant="outline" className="rounded-full" onClick={() => replace(false)} disabled={!matches.length}>
-                替换当前
-              </Button>
-              <Button size="sm" variant="outline" className="rounded-full" onClick={() => replace(true)} disabled={!matches.length}>
-                全部替换
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="rounded-full"
-                disabled={!matches.length}
-                onClick={() => setCurrentMatch((i) => (i - 1 + matches.length) % matches.length)}
-              >
-                上一处
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="rounded-full"
-                disabled={!matches.length}
-                onClick={() => setCurrentMatch((i) => (i + 1) % matches.length)}
-              >
-                下一处
-              </Button>
+            <div className="space-y-1.5">
+              <Label htmlFor="nv-replace">替换为</Label>
+              <Input
+                id="nv-replace"
+                className="h-11"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="留空就是删掉找到的字词"
+                aria-label="替换为"
+              />
             </div>
-            <p className="mt-2 text-[11.5px] text-[var(--rp-fg-subtle)]">
-              查找是<strong>不区分大小写的正则</strong>，不是字面文本。
-            </p>
+            <Button className="h-12 w-full rounded-full text-[15px]" onClick={() => performSearch()}>
+              <Search className="size-4" aria-hidden="true" /> 查找全部
+            </Button>
           </div>
-          {matches.length === 0 ? (
-            <p className="py-6 text-center text-[12px] text-[var(--rp-fg-muted)]">未找到相关内容</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {matches.map((m, i) => (
-                <li
-                  key={i}
-                  className={cn(
-                    'cursor-pointer rounded-xl border px-3 py-2 text-[12px]',
-                    i === currentMatch
-                      ? 'border-[var(--rp-accent)] bg-[var(--rp-accent-soft)]'
-                      : 'border-[var(--rp-border)] bg-[var(--rp-bg-elevated)]',
-                  )}
-                  onClick={() => {
-                    setCurrentMatch(i);
-                    jumpToMatch(m.chapter);
-                  }}
-                >
-                  <span className="font-medium">第 {m.chapter + 1} 章</span>
-                  <span className="ml-2 text-[var(--rp-fg-muted)]">{m.context}</span>
-                </li>
-              ))}
-            </ul>
+
+          {searched !== null && matches.length === 0 && (
+            <p className="mt-6 border-t border-[var(--nv-rule)] py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到「{searched}」。</p>
+          )}
+
+          {matches.length > 0 && (
+            <section className="mt-6" aria-label="查找结果">
+              <div className="flex items-center gap-1">
+                <p className="nv-label min-w-0 flex-1 tabular-nums" data-match-counter>
+                  第 {currentMatch + 1} / {matches.length} 处
+                </p>
+                <Button size="icon-touch" variant="ghost" className="shrink-0 rounded-full" aria-label="上一处" onClick={() => step(-1)}>
+                  <ChevronUp className="size-5" aria-hidden="true" />
+                </Button>
+                <Button size="icon-touch" variant="ghost" className="shrink-0 rounded-full" aria-label="下一处" onClick={() => step(1)}>
+                  <ChevronDown className="size-5" aria-hidden="true" />
+                </Button>
+              </div>
+              <div className="flex gap-2 pb-3">
+                <Button size="touch" variant="outline" className="flex-1 rounded-full" disabled={busy} onClick={() => void replace(false)}>
+                  替换当前
+                </Button>
+                <Button size="touch" variant="outline" className="flex-1 rounded-full" disabled={busy} onClick={() => void replace(true)}>
+                  全部替换
+                </Button>
+              </div>
+              <ul className="border-t border-[var(--nv-rule)]" aria-label="匹配列表">
+                {matches.map((m, i) => (
+                  <li key={i} className="nv-row">
+                    <button
+                      type="button"
+                      data-match={i}
+                      aria-current={i === currentMatch ? 'true' : undefined}
+                      onClick={() => {
+                        setCurrentMatch(i);
+                        setReadingIndex(m.chapter);
+                      }}
+                      className={cn(
+                        'nv-tap flex w-full cursor-pointer items-baseline gap-3 py-2.5 text-left',
+                        i === currentMatch && 'shadow-[inset_3px_0_0_var(--nv-accent)]',
+                      )}
+                    >
+                      <span className={cn('nv-meta w-16 shrink-0 pl-2 tabular-nums', i === currentMatch && 'font-medium text-[var(--nv-accent)]')}>
+                        第 {m.chapter + 1} 章{m.where === 'title' ? '标题' : ''}
+                      </span>
+                      <span className="nv-serif min-w-0 flex-1 text-[15px] leading-relaxed [overflow-wrap:anywhere]">
+                        {m.parts[0]}
+                        <mark data-match-hit className="bg-transparent font-semibold text-[var(--nv-accent)]">
+                          {m.parts[1]}
+                        </mark>
+                        {m.parts[2]}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       </div>
       <NovelTabBar route={route} onNavigate={onNavigate} />
-    </div>
+
+      {readingIndex !== null && book.chapters[readingIndex] && (
+        <NovelReader
+          book={book}
+          index={readingIndex}
+          onIndex={setReadingIndex}
+          onClose={() => setReadingIndex(null)}
+          onEdit={(i) => {
+            setReadingIndex(null);
+            setEditingIndex(i);
+          }}
+        />
+      )}
+      {editingIndex !== null && book.chapters[editingIndex] && (
+        <ChapterEditor
+          key={book.chapters[editingIndex]?.id ?? editingIndex}
+          book={book}
+          index={editingIndex}
+          onClose={() => {
+            setEditingIndex(null);
+            if (searched !== null) performSearch(currentMatch, searched);
+          }}
+          onHistory={setHistoryIndex}
+        />
+      )}
+      {historyIndex !== null && book.chapters[historyIndex] && (
+        <NovelHistoryOverlay
+          book={book}
+          chapter={{ id: book.chapters[historyIndex]?.id, index: historyIndex, title: book.chapters[historyIndex]?.title ?? '' }}
+          onClose={() => setHistoryIndex(null)}
+        />
+      )}
+    </NovelRoot>
   );
 }

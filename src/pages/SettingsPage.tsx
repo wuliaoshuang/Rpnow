@@ -40,6 +40,8 @@ import { providersByGroup, providerInfo } from '@/core/llm/providers.js';
 import { BUILTIN_IMAGE_ADAPTERS } from '@/core/image/types.js';
 import { BUILTIN_THEMES } from '@/core/defaults/themes.js';
 import { exportAll, importAll } from '@/core/storage/index.js';
+import { snapshotShelfBeforeReplace } from '@/pages/novel/history-actions.js';
+import type { NovelState } from '@/core/novel/types.js';
 import { applyTheme } from '@/boot.js';
 import { useLLM } from '@/hooks/useKernel.js';
 import type { LLMConnection } from '@/core/llm/types.js';
@@ -689,7 +691,19 @@ export function SettingsPage({
                     const f = e.target.files?.[0];
                     if (!f) return;
                     try {
-                      await importAll(f);
+                      await importAll(f, {
+                        // Local novels the file would replace are saved to their
+                        // version history first; if that fails nothing is imported.
+                        beforeWrite: async (data) => {
+                          const incoming = data['rpnow:novel'] as NovelState | undefined;
+                          if (!incoming || !Array.isArray(incoming.books)) return;
+                          try {
+                            await snapshotShelfBeforeReplace(incoming, '导入备份文件前');
+                          } catch {
+                            throw new Error('本地小说存不进历史版本，为了不丢稿，已取消导入。');
+                          }
+                        },
+                      });
                       await useApp.getState().reloadAll();
                       toast.success('恢复完成，正在重新加载…');
                       setTimeout(() => location.reload(), 600);
@@ -708,7 +722,7 @@ export function SettingsPage({
             <section className="space-y-2 rounded-lg border border-[var(--rp-danger)]/30 p-3">
               <h3 className="text-[13px] font-semibold text-[var(--rp-danger)]">危险操作</h3>
               <p className="text-[11.5px] text-[var(--rp-fg-muted)]">
-                清空浏览器中的所有 RPNow 数据（角色卡、聊天、设定）。此操作不可撤销。
+                清空浏览器中的所有 RPNow 数据（角色卡、聊天、设定、小说和小说的历史版本）。此操作不可撤销。
               </p>
               <Button
                 variant="destructive"

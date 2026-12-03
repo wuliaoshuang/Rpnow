@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast.js';
 import { confirmAction } from '@/components/ui/confirm.js';
+import { guardedShelfReplace } from '@/pages/novel/history-actions.js';
 
 export function BackupSettingsPanel() {
   const settings = useApp((s) => s.settings);
@@ -30,7 +31,6 @@ export function BackupSettingsPanel() {
   const memories = useApp((s) => s.memories);
   const saveCard = useApp((s) => s.addCard);
   const saveChat = useApp((s) => s.saveChat);
-  const saveNovel = useApp((s) => s.saveNovel);
   const saveMemories = useApp((s) => s.saveMemories);
 
   const [busy, setBusy] = React.useState<'upload' | 'restore' | null>(null);
@@ -129,6 +129,7 @@ export function BackupSettingsPanel() {
       let cardsRestored = 0;
       let chatsRestored = 0;
       let memoriesRestored = 0;
+      let novelSkipped = false;
       let done = 1;
       const totalSteps = 1 + manifest.characters.length + manifest.scopes.length;
       const setStage = (stage: RestoreProgressStage, step: number) =>
@@ -155,7 +156,13 @@ export function BackupSettingsPanel() {
         try {
           if (scope.key === 'novel') {
             const novel = (await getBlob(serverURL, scope.hash)) as NovelState;
-            if (novel?.books) await saveNovel(novel);
+            // Never overwrite local books without a snapshot: every local book
+            // that the restore would change or drop is saved to its version
+            // history first. If that fails, the novels are left untouched.
+            if (novel?.books) {
+              const ok = await guardedShelfReplace(novel, '云端恢复前');
+              if (!ok) novelSkipped = true;
+            }
             continue;
           }
           if (scope.key.startsWith('memory:')) {
@@ -181,7 +188,10 @@ export function BackupSettingsPanel() {
       }
 
       setInfo(
-        `已恢复 ${cardsRestored} 张角色卡、${chatsRestored} 份对话、${memoriesRestored} 份记忆。`,
+        `已恢复 ${cardsRestored} 张角色卡、${chatsRestored} 份对话、${memoriesRestored} 份记忆。` +
+          (novelSkipped
+            ? '小说没有恢复：本地小说存不进历史版本，为了不丢稿保留了本地的。'
+            : '恢复前的本地小说已存进历史版本（书架和每本书的「本书历史」里能找回）。'),
       );
       toast.success('恢复完成', `${cardsRestored} 张角色卡 · ${chatsRestored} 份对话`);
       });

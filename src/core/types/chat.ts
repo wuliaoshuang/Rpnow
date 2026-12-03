@@ -147,6 +147,11 @@ export interface RPChat {
 export interface RPAppSettings {
   /** UI language. */
   locale: 'zh' | 'en';
+  /**
+   * Novel reader look (paper + body font size). Optional: missing = follow the
+   * app theme at the default size. See core/novel/reader.ts.
+   */
+  novelReader?: { paper?: string; fontSize?: number };
   /** Theme plugin id. */
   themeId: string;
   /** Default preset id. */

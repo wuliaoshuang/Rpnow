@@ -1,0 +1,305 @@
+/*
+ * Novel reader look (batch 2).
+ *
+ * One set of variables, defined ONLY on `.nv-root` (the wrapper every novel
+ * page and every novel overlay carries). Nothing here matches outside that
+ * wrapper, so the rest of the app keeps its own theme.
+ *
+ * Three papers: light (warm off-white), dark (near-black, soft grey ink, no
+ * pure white), eye (护眼, soft green). Body text contrast is >= 4.5:1 on every
+ * paper; src/core/novel/reader.test.ts reads this file and checks it.
+ *
+ * Inside the wrapper the app's `--rp-*` tokens are re-pointed at the paper
+ * tokens, so shared controls (buttons, inputs, switches) sit on the paper
+ * without any change to the shared components.
+ *
+ * Fonts are system stacks only: no web font is downloaded.
+ */
+
+.nv-root {
+  /* paper: light (default) */
+  --nv-paper: #f6f1e7;
+  --nv-paper-raised: #fcf9f2;
+  --nv-paper-sunken: #ece5d6;
+  --nv-ink: #2b2622;
+  --nv-ink-muted: #665d54;
+  --nv-ink-subtle: #746a60;
+  --nv-rule: #ddd4c3;
+  --nv-rule-strong: #c6baa5;
+  --nv-accent: #8a4528;
+  --nv-accent-fg: #fcf9f2;
+  --nv-accent-soft: #eadfce;
+  --nv-danger: #a8321f;
+  --nv-danger-solid: #a8321f;
+  --nv-ok: #2f6b3f;
+  --nv-warn: #8a5a12;
+  --nv-diff-del: rgba(168, 50, 31, 0.2);
+  --nv-diff-del-mark: rgba(168, 50, 31, 0.42);
+  --nv-diff-add: rgba(47, 107, 63, 0.22);
+  --nv-diff-add-mark: rgba(47, 107, 63, 0.44);
+  --nv-shadow: 0 1px 2px rgba(43, 38, 34, 0.06), 0 8px 24px rgba(43, 38, 34, 0.08);
+  --nv-scrim: rgba(43, 38, 34, 0.42);
+
+  /* type */
+  --nv-font-body: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Source Han Serif CN', STSong, SimSun, serif;
+  --nv-font-ui: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --nv-font-size: 17px;
+  --nv-leading: 1.85;
+  --nv-para-gap: 0.85em;
+  --nv-measure: 34rem;
+
+  /* the app's tokens, re-pointed at the paper inside this wrapper only */
+  --rp-bg: var(--nv-paper);
+  --rp-bg-elevated: var(--nv-paper-raised);
+  --rp-bg-sunken: var(--nv-paper-sunken);
+  --rp-fg: var(--nv-ink);
+  --rp-fg-muted: var(--nv-ink-muted);
+  --rp-fg-subtle: var(--nv-ink-subtle);
+  --rp-border: var(--nv-rule);
+  --rp-border-strong: var(--nv-rule-strong);
+  --rp-accent: var(--nv-accent);
+  --rp-accent-fg: var(--nv-accent-fg);
+  --rp-accent-soft: var(--nv-accent-soft);
+  --rp-accent-ring: var(--nv-accent);
+  --rp-danger: var(--nv-danger);
+  --rp-ok: var(--nv-ok);
+  --rp-warn: var(--nv-warn);
+  --rp-shadow: var(--nv-shadow);
+
+  background-color: var(--nv-paper);
+  color: var(--nv-ink);
+  font-family: var(--nv-font-ui);
+  color-scheme: light;
+}
+
+.nv-root[data-nv-paper='dark'] {
+  --nv-paper: #171615;
+  --nv-paper-raised: #21201e;
+  --nv-paper-sunken: #100f0e;
+  --nv-ink: #c9c4bb;
+  --nv-ink-muted: #a19b91;
+  --nv-ink-subtle: #8c867c;
+  --nv-rule: #302e2b;
+  --nv-rule-strong: #46433e;
+  --nv-accent: #d09468;
+  --nv-accent-fg: #171615;
+  --nv-accent-soft: #33291f;
+  --nv-danger: #e08a78;
+  --nv-danger-solid: #a8321f;
+  --nv-ok: #86c08f;
+  --nv-warn: #d6a85a;
+  --nv-diff-del: rgba(224, 138, 120, 0.26);
+  --nv-diff-del-mark: rgba(224, 138, 120, 0.48);
+  --nv-diff-add: rgba(134, 192, 143, 0.22);
+  --nv-diff-add-mark: rgba(134, 192, 143, 0.44);
+  --nv-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --nv-scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+.nv-root[data-nv-paper='eye'] {
+  --nv-paper: #cfe5cc;
+  --nv-paper-raised: #dcedd9;
+  --nv-paper-sunken: #bedabb;
+  --nv-ink: #22312a;
+  --nv-ink-muted: #42554a;
+  --nv-ink-subtle: #4c5f53;
+  --nv-rule: #aecbab;
+  --nv-rule-strong: #93b690;
+  --nv-accent: #245c3f;
+  --nv-accent-fg: #eef7ec;
+  --nv-accent-soft: #bcd9b9;
+  --nv-danger: #96301f;
+  --nv-danger-solid: #96301f;
+  --nv-ok: #1b5e34;
+  --nv-warn: #6e4e0c;
+  --nv-diff-del: rgba(190, 60, 40, 0.28);
+  --nv-diff-del-mark: rgba(190, 60, 40, 0.5);
+  --nv-diff-add: rgba(27, 94, 52, 0.24);
+  --nv-diff-add-mark: rgba(27, 94, 52, 0.48);
+  --nv-shadow: 0 1px 2px rgba(34, 49, 42, 0.08), 0 8px 24px rgba(34, 49, 42, 0.12);
+  --nv-scrim: rgba(34, 49, 42, 0.45);
+  color-scheme: light;
+}
+
+/* ------------------------------------------------------------------ type */
+
+/* Titles and anything that should read like print. */
+.nv-root .nv-serif {
+  font-family: var(--nv-font-body);
+}
+
+/* Small secondary text: never below 12px on the paper. */
+.nv-root .nv-meta {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nv-ink-muted);
+}
+
+/* Chapter prose: serif, wide leading, centred measure, 2em first-line indent. */
+.nv-root .nv-prose {
+  max-width: var(--nv-measure);
+  margin-inline: auto;
+  font-family: var(--nv-font-body);
+  font-size: var(--nv-font-size);
+  line-height: var(--nv-leading);
+  color: var(--nv-ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.nv-root .nv-prose > p {
+  margin: 0 0 var(--nv-para-gap);
+  text-indent: 2em;
+}
+.nv-root .nv-prose > p:last-child {
+  margin-bottom: 0;
+}
+
+/* A text area that looks like the page itself: no box, serif, wide leading. */
+.nv-root .nv-page-field {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+  font-family: var(--nv-font-body);
+  font-size: var(--nv-font-size);
+  line-height: var(--nv-leading);
+  color: var(--nv-ink);
+  caret-color: var(--nv-accent);
+}
+.nv-root .nv-page-field::placeholder {
+  color: var(--nv-ink-subtle);
+}
+
+/* Long setting fields (worldview, outline): a quiet ruled sheet, not a form box. */
+.nv-root .nv-sheet-field {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  border-top: 1px solid var(--nv-rule);
+  border-bottom: 1px solid var(--nv-rule);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 0;
+  outline: none;
+  font-family: var(--nv-font-body);
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--nv-ink);
+  caret-color: var(--nv-accent);
+}
+.nv-root .nv-sheet-field:focus-visible {
+  border-bottom-color: var(--nv-accent);
+}
+.nv-root .nv-sheet-field::placeholder {
+  color: var(--nv-ink-subtle);
+}
+
+/* ------------------------------------------------------------------ pieces */
+
+/* Touch target floor for the controls people actually tap. */
+.nv-root .nv-tap {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Quiet list row (chapters, versions, matches): rule below, no card. */
+.nv-root .nv-row {
+  border-bottom: 1px solid var(--nv-rule);
+}
+.nv-root .nv-row:last-child {
+  border-bottom: 0;
+}
+
+/* Section label above a group of rows. */
+.nv-root .nv-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--nv-ink-muted);
+}
+
+.nv-root .nv-danger-btn {
+  background-color: var(--nv-danger-solid);
+  color: #fff;
+}
+
+/* Reader bars slide in and out; the page itself never moves. */
+.nv-root .nv-bar {
+  transition:
+    transform 180ms ease,
+    opacity 180ms ease;
+}
+.nv-root .nv-bar[data-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.nv-root .nv-bar-top[data-hidden='true'] {
+  transform: translateY(-100%);
+}
+.nv-root .nv-bar-bottom[data-hidden='true'] {
+  transform: translateY(100%);
+}
+
+.nv-root .nv-pressable {
+  transition: transform 120ms ease;
+}
+.nv-root .nv-pressable:active {
+  transform: scale(0.96);
+}
+
+/* Diff rows: colour plus a "-" / "+" gutter and an edge bar (never colour alone). */
+.nv-root [data-diff-row='del'] {
+  background-color: var(--nv-diff-del);
+  box-shadow: inset 3px 0 0 var(--nv-danger);
+}
+.nv-root [data-diff-row='add'] {
+  background-color: var(--nv-diff-add);
+  box-shadow: inset 3px 0 0 var(--nv-ok);
+}
+.nv-root mark[data-diff-mark='del'] {
+  background-color: var(--nv-diff-del-mark);
+  color: inherit;
+}
+.nv-root mark[data-diff-mark='add'] {
+  background-color: var(--nv-diff-add-mark);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-root .nv-bar,
+  .nv-root .nv-pressable {
+    transition: none;
+  }
+  .nv-root .nv-pressable:active {
+    transform: none;
+  }
+}
+
+/* 选段模式 (batch 3): every paragraph in the reader is a tap target. */
+/* 跑偏检查: the quoted sentence, in the findings list and in the reader. */
+.nv-root mark[data-drift-mark] {
+  background-color: var(--nv-accent-soft);
+  color: inherit;
+  box-shadow: 0 -2px 0 var(--nv-warn) inset;
+}
+
+.nv-root .nv-prose[data-pick='true'] > p[data-para] {
+  cursor: pointer;
+  border-radius: 6px;
+  outline: 1px dashed var(--nv-rule-strong);
+  outline-offset: 5px;
+  -webkit-tap-highlight-color: transparent;
+}
+.nv-root .nv-prose[data-pick='true'] > p[data-para]:active,
+.nv-root .nv-prose[data-pick='true'] > p[data-para][data-picked='true'] {
+  background-color: var(--nv-accent-soft);
+  outline-color: var(--nv-accent);
+  outline-style: solid;
+}
