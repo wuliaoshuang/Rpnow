@@ -1,50 +1,61 @@
 /**
- * Novel book settings (route `novel-settings`).
+ * Novel book settings / 设定 (route `novel-settings`).
  *
  * One job: the book's setup. Title / worldview / outline / word goal /
- * content controls / models, each in its own card. Title and worldview are
- * required — they carry a red asterisk and an inline hint when empty.
+ * content controls / models. Title and worldview are required — they carry a
+ * red asterisk and an inline hint when empty.
+ *
+ * Reader look (batch 2): no cards. Each field is its own row with the label
+ * above it; the long fields (世界观, 大纲) are page-like ruled sheets in the
+ * body serif that grow with the text; the three model fields are tucked into
+ * a collapsed 模型 row.
+ *
+ * 设定铁律 (batch 3) sits right after 大纲: a list of must-not-violate facts,
+ * each with its own switch.
  */
 
 import * as React from 'react';
-import { BookOpenText } from 'lucide-react';
-import { useNovelBook, GoalBar, NovelTabBar, NovelBookIdentity } from './novel/shared.js';
-import { Button } from '@/components/ui/button';
-import { Input, Label, Switch, Textarea } from '@/components/ui/input';
+import { ChevronDown } from 'lucide-react';
+import { useNovelBook, GoalBar, NovelTabBar, NovelBookIdentity, NoBook } from './novel/shared.js';
+import { AutoTextarea, NovelRoot } from './novel/paper.js';
+import { RulesEditor } from './novel/steer-ui.js';
+import { Input, Label, Switch } from '@/components/ui/input';
+import { cn } from '@/lib/utils.js';
 import type { Route } from '@/components/layout/AppShell.js';
 
 function RequiredHint({ show, children }: { show: boolean; children: React.ReactNode }) {
   if (!show) return null;
-  return <p className="mt-1.5 text-[11px] text-[var(--rp-danger)]">{children}</p>;
+  return <p className="mt-1.5 text-[12px] text-[var(--nv-danger)]">{children}</p>;
+}
+
+function Field({ children }: { children: React.ReactNode }) {
+  return <div className="space-y-1.5 py-4">{children}</div>;
 }
 
 export function NovelSettingsPage({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
   const { book, updateBook } = useNovelBook();
+  const [modelsOpen, setModelsOpen] = React.useState(false);
 
   if (!book) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <BookOpenText className="size-10 text-[var(--rp-fg-subtle)]" aria-hidden="true" />
-        <p className="text-[13px] text-[var(--rp-fg-muted)]">还没有书籍，先去书架新建一本。</p>
-        <Button className="rounded-full" onClick={() => onNavigate('novel')}>
-          去书架
-        </Button>
-      </div>
+      <NovelRoot className="h-full">
+        <NoBook onNavigate={onNavigate} />
+      </NovelRoot>
     );
   }
 
   const titleMissing = !book.title.trim() || book.title.trim() === '无题';
   const worldMissing = !book.worldView.trim();
+  const modelCount = [book.model, book.reviewModel, book.commentModel].filter((m) => (m ?? '').trim()).length;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="rp-scroll min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-        <div className="mx-auto max-w-2xl space-y-3">
+    <NovelRoot className="flex h-full min-h-0 flex-col">
+      <div className="rp-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-10 pt-4">
+        <div className="mx-auto max-w-2xl">
           <NovelBookIdentity book={book} />
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <p className="mb-2 text-[13px] font-semibold">基本信息</p>
-            <div className="space-y-1.5">
+          <div className="mt-3 divide-y divide-[var(--nv-rule)]">
+            <Field>
               <Label htmlFor="nv-title" required>
                 书名
               </Label>
@@ -53,43 +64,44 @@ export function NovelSettingsPage({ route, onNavigate }: { route: Route; onNavig
                 value={book.title}
                 onChange={(e) => updateBook((b) => ({ ...b, title: e.target.value }))}
                 placeholder="给这本小说起个名字"
+                className="nv-serif h-12 text-[17px]"
               />
               <RequiredHint show={titleMissing}>书名是必填的，现在还是“无题”。</RequiredHint>
-            </div>
-          </div>
+            </Field>
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <div className="mb-2">
-              <Label htmlFor="nv-world" required className="text-[13px] font-semibold">
+            <Field>
+              <Label htmlFor="nv-world" required>
                 世界观
               </Label>
-            </div>
-            <Textarea
-              id="nv-world"
-              rows={8}
-              value={book.worldView}
-              onChange={(e) => updateBook((b) => ({ ...b, worldView: e.target.value }))}
-              placeholder="这个世界是什么样的？时代、规则、氛围……"
-            />
-            <RequiredHint show={worldMissing}>世界观是必填的，AI 续写全靠它，不然写出来的东西会跑偏。</RequiredHint>
-            <p className="mt-1.5 text-[11px] text-[var(--rp-fg-subtle)]">提示：完善的世界观能让 AI 写出更具沉浸感的故事。</p>
-          </div>
+              <AutoTextarea
+                id="nv-world"
+                minRows={5}
+                value={book.worldView}
+                onChange={(e) => updateBook((b) => ({ ...b, worldView: e.target.value }))}
+                placeholder="这个世界是什么样的？时代、规则、氛围……"
+                className="nv-sheet-field"
+              />
+              <RequiredHint show={worldMissing}>世界观是必填的，AI 续写全靠它，不然写出来的东西会跑偏。</RequiredHint>
+              <p className="nv-meta">写得越具体，AI 写出来的故事越贴合。</p>
+            </Field>
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <p className="mb-2 text-[13px] font-semibold">大纲</p>
-            <Textarea
-              id="nv-outline"
-              rows={6}
-              value={book.outline ?? ''}
-              onChange={(e) => updateBook((b) => ({ ...b, outline: e.target.value }))}
-              placeholder="主线是什么？分几卷？关键转折和结局走向……"
-            />
-            <p className="mt-1.5 text-[11px] text-[var(--rp-fg-subtle)]">大纲会一起发给 AI，续写时不容易跑偏；导出 TXT / Markdown 时也会带上。</p>
-          </div>
+            <Field>
+              <Label htmlFor="nv-outline">大纲</Label>
+              <AutoTextarea
+                id="nv-outline"
+                minRows={4}
+                value={book.outline ?? ''}
+                onChange={(e) => updateBook((b) => ({ ...b, outline: e.target.value }))}
+                placeholder="主线是什么？分几卷？关键转折和结局走向……"
+                className="nv-sheet-field"
+              />
+              <p className="nv-meta">大纲会一起发给 AI，续写时不容易跑偏；导出 TXT / Markdown 时也会带上。</p>
+            </Field>
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <p className="mb-2 text-[13px] font-semibold">写作目标</p>
-            <div className="flex items-center gap-2">
+            <RulesEditor book={book} onUpdate={updateBook} />
+
+            <Field>
+              <Label htmlFor="nv-goal">全书目标字数</Label>
               <Input
                 id="nv-goal"
                 inputMode="numeric"
@@ -100,48 +112,69 @@ export function NovelSettingsPage({ route, onNavigate }: { route: Route; onNavig
                 }}
                 placeholder="例如 100000"
                 aria-label="全书目标字数"
-                className="flex-1"
+                className="h-11 tabular-nums"
               />
-              <span className="shrink-0 text-[12px] text-[var(--rp-fg-muted)]">字</span>
-            </div>
-            <GoalBar book={book} className="mt-3" />
-            {(book.wordGoal ?? 0) <= 0 && (
-              <p className="mt-1.5 text-[11px] text-[var(--rp-fg-subtle)]">填一个全书目标字数，书架会显示写作进度。</p>
-            )}
-          </div>
+              <GoalBar book={book} className="pt-1" />
+              {(book.wordGoal ?? 0) <= 0 && <p className="nv-meta">填了以后，这里和书页顶部会显示写作进度。</p>}
+            </Field>
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <p className="mb-2 text-[13px] font-semibold">内容控制</p>
-            <div className="space-y-1.5">
-              <Label htmlFor="nv-negative">负面提示词（不想生成的内容）</Label>
-              <Textarea id="nv-negative" rows={3} value={book.negativePrompt} onChange={(e) => updateBook((b) => ({ ...b, negativePrompt: e.target.value }))} placeholder="例如：恐怖、惊悚、现代科技..." />
-            </div>
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-[12.5px]">
-              <Switch checked={book.isAdultMode} onCheckedChange={(v) => updateBook((b) => ({ ...b, isAdultMode: v }))} />
-              成人模式（R18）— 解除内容审查，允许生成 NSFW 内容
-            </label>
-          </div>
+            <Field>
+              <Label htmlFor="nv-negative">不想出现的内容</Label>
+              <AutoTextarea
+                id="nv-negative"
+                minRows={2}
+                value={book.negativePrompt}
+                onChange={(e) => updateBook((b) => ({ ...b, negativePrompt: e.target.value }))}
+                placeholder="例如：恐怖、惊悚、现代科技……"
+                className="nv-sheet-field"
+              />
+            </Field>
 
-          <div className="rounded-2xl border border-[var(--rp-border)] bg-[var(--rp-bg-elevated)] p-4">
-            <p className="mb-2 text-[13px] font-semibold">模型</p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="nv-model">正文模型</Label>
-                <Input id="nv-model" value={book.model ?? ''} onChange={(e) => updateBook((b) => ({ ...b, model: e.target.value }))} placeholder="留空用默认模型" />
+            <div className="flex min-h-11 items-center gap-3 py-4">
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="nv-adult">成人模式（R18）</Label>
+                <p className="nv-meta mt-0.5">打开后解除内容审查，允许生成成人内容。</p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="nv-review-model">书评模型</Label>
-                <Input id="nv-review-model" value={book.reviewModel ?? ''} onChange={(e) => updateBook((b) => ({ ...b, reviewModel: e.target.value }))} placeholder="留空用默认模型" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="nv-comment-model">评论区模型</Label>
-                <Input id="nv-comment-model" value={book.commentModel ?? ''} onChange={(e) => updateBook((b) => ({ ...b, commentModel: e.target.value }))} placeholder="留空用正文模型" />
-              </div>
+              <Switch id="nv-adult" checked={book.isAdultMode} onCheckedChange={(v) => updateBook((b) => ({ ...b, isAdultMode: v }))} />
+            </div>
+
+            <div>
+              <button
+                type="button"
+                data-models-toggle
+                aria-expanded={modelsOpen}
+                aria-controls="nv-models"
+                onClick={() => setModelsOpen((v) => !v)}
+                className="nv-tap flex w-full cursor-pointer items-center gap-2 py-3 text-left"
+              >
+                <span className="shrink-0 text-[14px] font-medium">模型</span>
+                <span className="nv-meta min-w-0 flex-1 truncate text-right">{modelCount ? `单独指定了 ${modelCount} 个` : '都用默认模型'}</span>
+                <ChevronDown
+                  className={cn('size-4 shrink-0 text-[var(--nv-ink-muted)] transition-transform motion-reduce:transition-none', modelsOpen && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
+              {modelsOpen && (
+                <div id="nv-models" className="space-y-4 pb-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nv-model">正文模型</Label>
+                    <Input id="nv-model" className="h-11" value={book.model ?? ''} onChange={(e) => updateBook((b) => ({ ...b, model: e.target.value }))} placeholder="留空用默认模型" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nv-review-model">书评模型</Label>
+                    <Input id="nv-review-model" className="h-11" value={book.reviewModel ?? ''} onChange={(e) => updateBook((b) => ({ ...b, reviewModel: e.target.value }))} placeholder="留空用默认模型" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nv-comment-model">评论区模型</Label>
+                    <Input id="nv-comment-model" className="h-11" value={book.commentModel ?? ''} onChange={(e) => updateBook((b) => ({ ...b, commentModel: e.target.value }))} placeholder="留空用正文模型" />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
       <NovelTabBar route={route} onNavigate={onNavigate} />
-    </div>
+    </NovelRoot>
   );
 }

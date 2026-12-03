@@ -3,7 +3,11 @@ import { chromium } from 'playwright';
 
 export const BASE = process.env.RPNOW_E2E_BASE ?? 'http://127.0.0.1:5173/';
 
-export async function launch() {
+/**
+ * @param {{ timezoneId?: string }} [opts] `timezoneId` runs the page in that time zone (the headless
+ *   browser is on UTC by default, so local-time displays would otherwise read 8 hours off Shanghai).
+ */
+export async function launch(opts = {}) {
   // 这台机器上可能没装 Chrome：先试 channel，失败就用 Playwright 自带的 chromium。
   let browser;
   try {
@@ -11,7 +15,12 @@ export async function launch() {
   } catch {
     browser = await chromium.launch({ headless: true });
   }
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    ...(opts.timezoneId ? { timezoneId: opts.timezoneId } : {}),
+  });
   page.on('dialog', (d) => void d.accept());
   return { browser, page };
 }
