@@ -101,6 +101,7 @@ export function CardAIGenerateDialog({
         stream: true,
         temperature: 1,
         signal: controller.signal,
+        usageTag: { source: 'other', sub: 'other.cardgen' },
       });
       let sawText = false;
       for await (const ev of stream) {
@@ -125,6 +126,7 @@ export function CardAIGenerateDialog({
         let toolText = '';
         const retryStream = llm.stream(connection.id, {
           model,
+          usageTag: { source: 'other', sub: 'other.cardgen' },
           messages: [
             ...messages,
             { role: 'assistant', content: text },

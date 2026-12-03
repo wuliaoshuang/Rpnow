@@ -63,7 +63,8 @@ import { stripCitations } from '@/core/memory/types.js';
 import { filterBlockedStyleText } from '@/core/styleFilter.js';
 import { pruneMemories } from '@/core/memory/engine.js';
 import {
-  recordUsage,
+  tagLlm,
+  setUsageScope,
   useUsageHistory,
   wrapLlmForUsage,
 } from '@/core/usage.js';
@@ -143,6 +144,13 @@ export interface ChatViewProps {
   /** Jump to a route — or to a specific settings tab — from the drawer. */
   onNavigate?: (route: Route, tab?: string) => void;
 }
+
+/**
+ * Reply suggestions already generated, per chat: `forId` is the assistant
+ * message they answer. Module-level so leaving and re-entering the chat page
+ * does not ask the model again for the same reply.
+ */
+const suggestionCache = new Map<string, { forId: string; lines: string[] }>();
 
 export function ChatView({
   chat,
@@ -333,7 +341,17 @@ export function ChatView({
     if (!lastMsg || lastMsg.role !== 'assistant' || !lastMsg.content.trim()) return;
     if (!chat.messages.some((m) => m.role === 'user')) return;
     if (suggestionsForRef.current === lastMsg.id) return;
+    // Coming back to a chat whose last reply already got its suggestions:
+    // reuse them. Without this every re-entry spent another model request.
+    const cached = suggestionCache.get(chat.id);
+    if (cached && cached.forId === lastMsg.id) {
+      suggestionsForRef.current = lastMsg.id;
+      setSuggestions(cached.lines);
+      return;
+    }
     if (!llm || !connection) return;
+    const forChatId = chat.id;
+    const forMsgId = lastMsg.id;
     const fastConn = connections.find((c) => c.id === settings.chat.fastConnectionId) ?? connection;
     const model = settings.chat.fastModel?.trim() || fastConn.defaultModel || chat.model || connection.defaultModel;
     if (!model) return;
@@ -351,11 +369,11 @@ export function ChatView({
         { role: 'user', content: `下面是一段角色扮演对话的最近记录：\n${recent}\n\n请给出 3 条用户接下来可能想说的话：每条一行，简短口语，不超过 20 个字，只写内容，不要编号、不要引号、不要解释。` },
       ],
       maxTokens: 150,
+      usageTag: { source: 'roleplay', sub: 'roleplay.suggest', ownerId: chat.id, ownerKind: 'chat', ownerLabel: card?.data.name },
     });
     if (!promise) return;
     void promise
       .then((res) => {
-        if (controller.signal.aborted) return;
         const lines = (res?.text ?? '')
           .split('\n')
           .map((l) =>
@@ -368,6 +386,9 @@ export function ChatView({
           )
           .filter((l) => l.length > 0 && l.length <= 30)
           .slice(0, 3);
+        // The request was paid for either way: keep its answer for this reply.
+        suggestionCache.set(forChatId, { forId: forMsgId, lines });
+        if (controller.signal.aborted) return;
         if (lines.length) setSuggestions(lines);
       })
       .catch(() => {
@@ -523,6 +544,15 @@ export function ChatView({
     [llm, chat.id, card.data.name],
   );
 
+  /** The main chat's view of the LLM: its requests are filed under 角色扮演. */
+  const chatLlm = React.useMemo(
+    () =>
+      llm
+        ? tagLlm(llm, { source: 'roleplay', sub: 'roleplay.reply', ownerId: chat.id, ownerKind: 'chat', ownerLabel: card.data.name })
+        : null,
+    [llm, chat.id, card.data.name],
+  );
+
   /** Build the memory service bound to this chat's persisted records. */
   const memoryService = React.useMemo(
     () =>
@@ -622,7 +652,7 @@ export function ChatView({
       const { result, activation } = await sendTurn({
         ctx,
         loop,
-        llm,
+        llm: chatLlm ?? llm,
         connectionId: connection.id,
         model: chat.model || connection.defaultModel,
         signal: controller.signal,
@@ -642,21 +672,9 @@ export function ChatView({
         },
       });
 
-      // Usage history: one row per chat turn, with the provider-reported
-      // tokens and wall-clock time. Fire-and-forget — a failed write must
-      // never break the reply.
-      void recordUsage({
-        kind: 'chat',
-        model: chat.model || connection.defaultModel,
-        chatId: base.id,
-        label: card.data.name,
-        inputTokens: result.usage?.inputTokens,
-        cachedTokens: result.usage?.cachedTokens,
-        outputTokens: result.usage?.outputTokens,
-        reasoningTokens: result.usage?.reasoningTokens,
-        durationMs: Date.now() - genStart,
-      });
-
+      // Usage history: recorded by the LLM service itself (see
+      // `instrumentLlmForUsage`), one row per model request, tagged through
+      // `chatLlm` above.
       const targetIndex = opts.targetId
         ? base.messages.findIndex((m) => m.id === opts.targetId)
         : -1;
@@ -1135,7 +1153,9 @@ export function ChatView({
     if (!cfg.enabled || cfg.mainModelAnalysis) return;
     const templates = uiTemplates.filter((t) => t.enabled && (t.scope === 'global' || t.scopeId === card.id));
     if (!templates.length) return;
-    const svc = memoryLlm ?? llm;
+    const svc = llm
+      ? tagLlm(llm, { source: 'roleplay', sub: 'roleplay.template', ownerId: chat.id, ownerKind: 'chat', ownerLabel: card.data.name })
+      : null;
     if (!svc || !connection) return;
     const model = cfg.model || chat.model || connection.defaultModel || '';
     try {
@@ -1909,7 +1929,15 @@ export function ChatView({
                     ? `额度 ${quota.used.toLocaleString()}/${quota.total.toLocaleString()}`
                     : undefined
                 }
-                onShowUsage={index === chat.messages.length - 1 ? () => onNavigate?.('usage') : undefined}
+                onShowUsage={
+                  index === chat.messages.length - 1
+                    ? () => {
+                        // 从聊天里点进去：直接看「只看这个聊天」。
+                        setUsageScope({ ownerId: chat.id, ownerKind: 'chat', label: card.data.name });
+                        onNavigate?.('usage');
+                      }
+                    : undefined
+                }
                 onCopy={async (t) => {
                   await navigator.clipboard.writeText(stripCitations(t));
                   toast.success('已复制');

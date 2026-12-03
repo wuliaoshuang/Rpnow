@@ -127,7 +127,7 @@ export function DriftOverlay({
     setState('working');
     setError('');
     const sent = target.content;
-    const res = await ask(buildDriftContext(now, at), now.reviewModel);
+    const res = await ask(buildDriftContext(now, at), now.reviewModel, { sub: 'novel.drift', book: now });
     if (!res.ok) {
       if (res.aborted) return;
       setError(res.error);
@@ -198,7 +198,7 @@ export function DriftOverlay({
           )}
 
           {state === 'error' && (
-            <div className="mt-4 border-l-2 border-[var(--nv-warn)] pl-3" data-drift-error>
+            <div className="mt-4 nv-card nv-notice nv-notice-warn" data-drift-error>
               <p className="text-[14px] font-medium">这次没查成</p>
               <p className="nv-meta mt-0.5 [overflow-wrap:anywhere]">
                 {error}
@@ -208,7 +208,7 @@ export function DriftOverlay({
           )}
 
           {state !== 'working' && !result && state !== 'error' && (
-            <p className="mt-4 border-t border-[var(--nv-rule)] py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-drift-never>
+            <p className="mt-4 nv-card px-4 py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-drift-never>
               这一章还没检查过。
               <br />
               点下面的按钮才会调用模型。
@@ -221,19 +221,19 @@ export function DriftOverlay({
                 上次检查 · {formatSnapshotTime(result.at)}
               </p>
               {stale && (
-                <p className="mt-2 border-l-2 border-[var(--nv-warn)] pl-3 text-[13px] leading-relaxed text-[var(--nv-warn)]" data-drift-stale-note>
+                <p className="mt-2 nv-card nv-notice nv-notice-warn text-[13px] leading-relaxed text-[var(--nv-warn)]" data-drift-stale-note>
                   这一章在检查之后改过，下面的结果可能已经过时。想要新的结果请重新检查。
                 </p>
               )}
               {result.findings.length === 0 ? (
-                <p className="mt-2 border-y border-[var(--nv-rule)] py-8 text-center" data-drift-clean>
+                <p className="mt-2 nv-card px-4 py-8 text-center" data-drift-clean>
                   <span className="nv-serif block text-[17px] font-semibold">没发现冲突</span>
                   <span className="nv-meta mt-1 block">模型没有找到和大纲、铁律、细纲、角色设定对不上的地方。它也可能看漏，重要的地方自己再看一眼。</span>
                 </p>
               ) : (
                 <>
                   {verified.length > 0 && (
-                    <ul className="mt-1 border-t border-[var(--nv-rule)]" aria-label="冲突列表" data-drift-findings>
+                    <ul className="mt-1" aria-label="冲突列表" data-drift-findings>
                       {verified.map((f, i) => {
                         const hit = locateQuote(chapter.content, f.quote);
                         const canJump = !!hit && hit.para >= 0;
@@ -242,7 +242,7 @@ export function DriftOverlay({
                             <p className="text-[13px] font-semibold text-[var(--nv-warn)]">{DRIFT_KIND_LABEL[f.kind]}</p>
                             {f.ref && <p className="mt-0.5 text-[14px] leading-relaxed [overflow-wrap:anywhere]">{f.ref}</p>}
                             <blockquote
-                              className="nv-serif mt-2 border-l-2 border-[var(--nv-rule-strong)] pl-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]"
+                              className="nv-serif nv-quote mt-2 text-[15px] leading-relaxed [overflow-wrap:anywhere]"
                               data-drift-quote
                             >
                               <mark data-drift-mark className="rounded-[3px]">
@@ -271,7 +271,7 @@ export function DriftOverlay({
                     <div className="mt-5" data-drift-unverified>
                       <p className="nv-label tabular-nums">没对上原文的 {unverified.length} 条</p>
                       <p className="nv-meta mt-1">模型给的「原话」在这一章里找不到，可能是它记错了或者编的。只当参考，不要当成这一章真的写了这句。</p>
-                      <ul className="mt-1 border-t border-[var(--nv-rule)]">
+                      <ul className="mt-1">
                         {unverified.map((f, i) => (
                           <li key={i} className="nv-row py-3" data-drift-unverified-item={i}>
                             <p className="text-[13px] font-semibold text-[var(--nv-ink-muted)]">{DRIFT_KIND_LABEL[f.kind]}</p>
@@ -411,7 +411,7 @@ export function ForeshadowOverlay({
       const at = now?.chapters.findIndex((c) => c.id === chapterId) ?? -1;
       if (!now || at < 0) return;
       setFind({ state: 'loading', chapterId, items: [], error: '' });
-      const res = await ask(buildForeshadowFindContext(now, at), now.model);
+      const res = await ask(buildForeshadowFindContext(now, at), now.model, { sub: 'novel.foreshadow', book: now });
       if (!res.ok) {
         if (res.aborted) return;
         setFind({ state: 'error', chapterId, items: [], error: res.error });
@@ -530,19 +530,19 @@ export function ForeshadowOverlay({
           <section className="mt-4" aria-label="埋下未收的伏笔">
             <p className="nv-label">埋下未收</p>
             {open.length === 0 ? (
-              <p className="border-t border-[var(--nv-rule)] py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-foreshadow-empty>
+              <p className="nv-card px-4 py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-foreshadow-empty>
                 {done.length ? '埋下的都收了。' : '还没有记伏笔。'}
                 <br />
                 在下面加一条，或者让 AI 从某一章里找。
               </p>
             ) : (
-              <ul className="mt-1 border-t border-[var(--nv-rule)]" data-foreshadow-open>
+              <ul className="mt-1" data-foreshadow-open>
                 {open.map((f, i) => row(f, i, 'open'))}
               </ul>
             )}
           </section>
 
-          <section className="mt-5 space-y-3 border-t border-[var(--nv-rule)] pt-4" aria-label="添加伏笔">
+          <section className="nv-card mt-3 space-y-3 p-4" aria-label="添加伏笔">
             <AddLine
               id="nv-foreshadow-add"
               label="加一条伏笔"
@@ -555,7 +555,7 @@ export function ForeshadowOverlay({
             {full && <p className="nv-meta">伏笔本最多 {FORESHADOW_LIMITS.max} 条，先删掉用不上的。</p>}
           </section>
 
-          <section className="mt-5 space-y-3 border-t border-[var(--nv-rule)] pt-4" aria-label="让 AI 找伏笔">
+          <section className="nv-card mt-3 space-y-3 p-4" aria-label="让 AI 找伏笔">
             {!find && (
               <>
                 <ChapterSelect id="nv-foreshadow-find-in" label="让 AI 从哪一章找" book={book} value={findIn} noneLabel="选一章" onChange={setFindIn} />
@@ -573,7 +573,7 @@ export function ForeshadowOverlay({
               </>
             )}
             {find && (
-              <div className="border-l-2 border-[var(--nv-rule-strong)] pl-3" data-foreshadow-find-panel data-foreshadow-find-state={find.state}>
+              <div className="nv-card nv-notice" data-foreshadow-find-panel data-foreshadow-find-state={find.state}>
                 {find.state === 'loading' && (
                   <div className="flex min-h-16 items-center gap-2 text-[14px] tabular-nums text-[var(--nv-ink-muted)]">
                     <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> 正在从第 {findNo} 章找伏笔……
@@ -655,7 +655,7 @@ export function ForeshadowOverlay({
           {done.length > 0 && (
             <section className="mt-6" aria-label="已收的伏笔">
               <p className="nv-label">已收</p>
-              <ul className="mt-1 border-t border-[var(--nv-rule)]" data-foreshadow-done>
+              <ul className="mt-1" data-foreshadow-done>
                 {done.map((f, i) => row(f, i, 'done'))}
               </ul>
             </section>
@@ -746,7 +746,7 @@ export function AdoptSheet({
           />
         </div>
         {has && (
-          <div className="border-l-2 border-[var(--nv-rule-strong)] pl-3" data-adopt-existing>
+          <div className="nv-card nv-notice" data-adopt-existing>
             <p className="nv-meta">现在已经填了本章指示：</p>
             <p className="mt-0.5 text-[14px] leading-relaxed [overflow-wrap:anywhere]">{existing}</p>
           </div>

@@ -155,7 +155,7 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
   };
 
   /** One request. Every segment gets its own AbortController (a paused stream is aborted, the next one is fresh). */
-  const streamOnce = async (r: Ready, model: string | undefined, ctx: { system: string; user: string }): Promise<StreamOutcome> => {
+  const streamOnce = async (r: Ready, model: string | undefined, ctx: { system: string; user: string }, sub: string): Promise<StreamOutcome> => {
     const controller = new AbortController();
     abortRef.current = controller;
     pauseRequestedRef.current = false;
@@ -172,6 +172,8 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
         stream: true,
         temperature: 1.0,
         signal: controller.signal,
+        // 用量统计：记在「小说」名下，归属这本书。
+        usageTag: { source: 'novel', sub, ownerId: r.book.id, ownerKind: 'book', ownerLabel: r.book.title || '未命名的书' },
       });
       for await (const ev of stream) {
         if (ev.type === 'text') {
@@ -293,7 +295,7 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
           ...laterOf(book, at),
         },
       );
-      const out = await streamOnce(r, book.model, ctx);
+      const out = await streamOnce(r, book.model, ctx, o.redo ? 'novel.passage' : o.mode === 'rewrite' ? 'novel.rewrite' : 'novel.resume');
 
       if (!out.text.trim()) {
         if (out.status === 'paused') {
@@ -409,7 +411,7 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
         const { brief, planId } = takeBrief(book, { instruction, direction: opts.direction }, n === 0);
         const ctx = buildNovelContext(book, { ...brief, steer: pendingSteer, wordCount: opts.wordCount });
         pendingSteer = '';
-        const out = await streamOnce(r, book.model, ctx);
+        const out = await streamOnce(r, book.model, ctx, 'novel.continue');
 
         let chapterDone = false;
         if (out.status !== 'done') {
@@ -523,6 +525,8 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
         return b;
       });
       if (!pinned) return;
+      // Re-read after the snapshot: the request must carry the book as it is NOW (outline, rules, …).
+      r.book = liveBook(bookId) ?? r.book;
       setRun({ mode: 'rewrite', chapterIndex: index, done: 0, total: 1 });
       const plan = planForChapter(bookPlans(r.book), chapterId);
       const brief: ChapterBrief = { ...(plan ? { plan: plan.text } : {}), ...(opts.instruction.trim() ? { instruction: opts.instruction.trim() } : {}) };
@@ -535,7 +539,7 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
           ...laterOf(r.book, index),
         },
       );
-      const out = await streamOnce(r, r.book.model, ctx);
+      const out = await streamOnce(r, r.book.model, ctx, 'novel.rewrite');
       const complete = out.status === 'done';
       const kept = complete ? (out.text.trim() ? { ...parseGeneratedChapter(out.text, index), partial: false } : null) : parseInterruptedChapter(out.text, index);
       if (!kept) {
@@ -675,7 +679,7 @@ export function useChapterWriter(bookId: string | undefined, llm: LLMService | u
           avoidVersions: avoidVersions(chapter),
         },
       );
-      const out = await streamOnce(r, book.model, ctx);
+      const out = await streamOnce(r, book.model, ctx, 'novel.branch');
       const complete = out.status === 'done';
       const kept = complete ? (out.text.trim() ? { ...parseGeneratedChapter(out.text, index), partial: false } : null) : parseInterruptedChapter(out.text, index);
       if (!kept || !kept.content.trim()) {

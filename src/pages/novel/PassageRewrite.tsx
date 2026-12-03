@@ -87,7 +87,7 @@ export function PassageSheet({
     setStep('working');
     setError('');
     const now = liveBook(book.id);
-    const res = await ask(buildPassageRewriteContext(now ?? book, index, span, instruction), book.model);
+    const res = await ask(buildPassageRewriteContext(now ?? book, index, span, instruction), (now ?? book).model, { sub: 'novel.passage', book: now ?? book });
     if (!res.ok) {
       if (res.aborted) return;
       setError(res.error);
@@ -142,7 +142,7 @@ export function PassageSheet({
 
   const quote = (
     <blockquote
-      className="nv-serif max-h-[22dvh] overflow-y-auto border-l-2 border-[var(--nv-rule-strong)] pl-3 text-[14px] leading-relaxed text-[var(--nv-ink-muted)] [overflow-wrap:anywhere]"
+      className="nv-serif nv-quote max-h-[22dvh] overflow-y-auto text-[14px] leading-relaxed text-[var(--nv-ink-muted)] [overflow-wrap:anywhere]"
       data-passage-quote
     >
       {span.original}
@@ -158,7 +158,7 @@ export function PassageSheet({
           <>
             {quote}
             {blocked && <p className="nv-meta">{blocked}</p>}
-            <ul className="border-y border-[var(--nv-rule)]">
+            <ul>
               <li className="nv-row">
                 <button type="button" disabled={!!blocked} data-passage-choose="rewrite" onClick={() => setStep('ask')} className="nv-tap flex w-full cursor-pointer items-center gap-3 py-3 text-left disabled:opacity-40">
                   <PenLine className="size-5 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
@@ -230,7 +230,7 @@ export function PassageSheet({
 
         {step === 'error' && (
           <>
-            <div className="border-l-2 border-[var(--nv-warn)] pl-3">
+            <div className="nv-card nv-notice nv-notice-warn">
               <p className="text-[14px] font-medium">这次没改成</p>
               <p className="nv-meta mt-0.5 [overflow-wrap:anywhere]">{error} 这一章没有任何变化。</p>
             </div>
@@ -246,7 +246,7 @@ export function PassageSheet({
         {step === 'review' && (
           <>
             <p className="nv-meta">红色是原来的，绿色是改写后的。现在还没有写进去。</p>
-            <div className="max-h-[38dvh] overflow-y-auto border-y border-[var(--nv-rule)]" data-passage-diff>
+            <div className="max-h-[38dvh] overflow-y-auto nv-card" data-passage-diff>
               <DiffView rows={rows} />
             </div>
             <Button className="h-12 w-full rounded-full text-[15px]" disabled={applying} data-passage-accept onClick={() => void accept()}>

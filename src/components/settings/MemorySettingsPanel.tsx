@@ -5,6 +5,7 @@
  * mental model: a master switch, a mode, then the models each mode needs.
  */
 
+import { wrapLlmForUsage } from '@/core/usage.js';
 import * as React from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -46,13 +47,13 @@ export function MemorySettingsPanel() {
   const service = React.useMemo(
     () =>
       new MemoryService({
-        llm: llm!,
+        llm: llm ? wrapLlmForUsage(llm, { chatId: chat?.id, label: card?.data.name }) : llm!,
         connections,
         settings: memory,
         load: (chatId) => useApp.getState().memories[chatId] ?? [],
         save: (chatId, records) => saveMemories(chatId, records),
       }),
-    [llm, connections, memory, saveMemories],
+    [llm, connections, memory, saveMemories, chat?.id, card?.data.name],
   );
 
   const totalMemories = Object.values(memories).reduce((sum, list) => sum + list.length, 0);

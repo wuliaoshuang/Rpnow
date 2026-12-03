@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { vibrate } from '@/lib/haptics';
+import { useNovelPaper } from '@/pages/novel/paper.js';
 // (runtime banner removed with the old sub-page header)
 import { SLOT, SlotOutlet, useSlot } from '@/core/plugin/slots.js';
 
@@ -87,6 +88,9 @@ export interface AppShellProps {
 
 export function AppShell({ route, onNavigate, children, title, topbarActions, aside, isSubPage, onBack, hideTopbar }: AppShellProps) {
   const Topbar = useSlot(SLOT.TOPBAR);
+  // Novel pages: the top bar sits on the same paper as the page below it (a dark app bar on a light paper jars).
+  const novelPaper = useNovelPaper();
+  const onNovel = route === 'novel' || NOVEL_BOOK_ROUTES.includes(route);
   return (
     <div
       className="flex h-full min-h-0 w-full bg-[var(--rp-bg)] text-[var(--rp-fg)]"
@@ -141,7 +145,13 @@ export function AppShell({ route, onNavigate, children, title, topbarActions, as
               connection panel's dropdown to the bar itself. The immersive chat
               renders its own header over the character art instead.
             */}
-            <header className="flex min-h-16 shrink-0 items-center gap-1.5 border-b border-[var(--rp-border)] bg-[var(--rp-bg)]/85 px-3 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md sm:px-4">
+            <header
+              {...(onNovel ? { 'data-nv-paper': novelPaper.paper, 'data-nv-header': '' } : {})}
+              className={cn(
+                'flex min-h-16 shrink-0 items-center gap-1.5 border-b border-[var(--rp-border)] bg-[var(--rp-bg)]/85 px-3 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md sm:px-4',
+                onNovel && 'nv-root',
+              )}
+            >
           {/*
             Sub-page header (Tavo-style): back chevron + centred title.
             Three-column flex with EQUAL side widths (w-24) — the title stays

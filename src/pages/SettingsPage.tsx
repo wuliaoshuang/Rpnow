@@ -952,6 +952,7 @@ function ModelSettings() {
         model: probe.defaultModel || 'gpt-4o-mini',
         messages: [{ role: 'user', content: 'Say OK' }],
         maxTokens: 8,
+        usageTag: { source: 'other', sub: 'other.probe' },
       });
       const latencyMs = Math.round(performance.now() - startedAt);
       setTestLatencyMs(latencyMs);

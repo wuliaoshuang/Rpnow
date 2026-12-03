@@ -106,6 +106,7 @@ export function CardEditDiffButton({
       let finishReason: string | undefined;
       const stream = llm.stream(connection.id, {
         model: connection.defaultModel || '',
+        usageTag: { source: 'other', sub: 'other.cardedit' },
         messages,
         stream: true,
         temperature: 0.7,

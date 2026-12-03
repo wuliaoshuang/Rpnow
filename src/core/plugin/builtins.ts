@@ -10,6 +10,7 @@
  * `sync()` runs; activation ordering is resolved by the kernel.
  */
 
+import { instrumentLlmForUsage } from '../usage.js';
 import { ServiceRegistry } from './registry.js';
 import { SERVICE, type PluginManifest, type RPPlugin } from './kernel-types.js';
 import { BUILTIN_ADAPTERS } from '../llm/adapters.js';
@@ -181,7 +182,8 @@ export function registerBuiltinPlugins(kernel: ServiceRegistry, opts: BootstrapO
       builtin(
         { id: 'rpnow.core.llm', name: 'LLM 服务', version: '1.0.0', host: 'host', provides: [SERVICE.LLM], uses: [SERVICE.SETTINGS] },
         (ctx) => {
-          ctx.provide(SERVICE.LLM, createLLMService(opts));
+          // Usage statistics: every request through the service is recorded here.
+          ctx.provide(SERVICE.LLM, instrumentLlmForUsage(createLLMService(opts)));
         },
       ),
   );

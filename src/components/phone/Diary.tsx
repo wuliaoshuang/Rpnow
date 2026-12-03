@@ -16,6 +16,7 @@
  *   - 不写世界书、不花钱、不动好感度；输入用真实输入框，不用插件的
  *     prompt() 弹窗。
  */
+import { tagLlm } from '@/core/usage.js';
 import * as React from 'react';
 import { BookOpenText, ChevronLeft, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -43,7 +44,12 @@ export function Diary({
 }) {
   const settings = useApp((s) => s.settings);
   const llmConnections = useApp((s) => s.llmConnections);
-  const llm = useLLM();
+  const rawLlm = useLLM();
+  // 用量统计：小手机里发出的请求都记在「小手机」名下，归属这个聊天。
+  const llm = React.useMemo(
+    () => (rawLlm ? tagLlm(rawLlm, { source: 'phone', sub: 'phone.diary', ownerId: chatId, ownerKind: 'chat', ownerLabel: card.data.name }) : rawLlm),
+    [rawLlm, chatId, card.data.name],
+  );
 
   const [contacts, setContacts] = React.useState<PhoneContact[] | null>(null);
   const [entries, setEntries] = React.useState<DiaryEntry[] | null>(null);

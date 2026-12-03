@@ -24,12 +24,15 @@ export function TokenStatsSheet({
   onClose,
   card,
   chats,
+  onOpenUsage,
 }: {
   open: boolean;
   onClose: () => void;
   card?: RPCard;
   /** All chats; we aggregate those belonging to this card. */
   chats: RPChat[];
+  /** Open the full usage page, scoped to the current chat. */
+  onOpenUsage?: () => void;
 }) {
   React.useEffect(() => {
     if (!open) return;
@@ -131,6 +134,19 @@ export function TokenStatsSheet({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {onOpenUsage && (
+          <div className="px-3 pt-2 pb-1">
+            <button
+              type="button"
+              onClick={onOpenUsage}
+              data-testid="token-stats-open-usage"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--rp-border)] px-3 text-[13px] text-[var(--rp-fg)] transition-colors hover:bg-[var(--rp-bg-sunken)]"
+            >
+              看这个聊天的完整用量（热力图、图表、表格）
+            </button>
           </div>
         )}
 

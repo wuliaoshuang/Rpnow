@@ -29,6 +29,7 @@
  *     这里只读缓存，不初始化；联系人是空的（用户先点的朋友圈、主聊天
  *     还没产出隐藏数据块）就提示主聊天里聊出新人物后再来。
  */
+import { tagLlm } from '@/core/usage.js';
 import * as React from 'react';
 import { AtSign, Camera, ChevronLeft, MapPin, Plus, Send, Trash2 } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -80,7 +81,12 @@ export function Moments({
   const settings = useApp((s) => s.settings);
   const llmConnections = useApp((s) => s.llmConnections);
   const imageConnections = useApp((s) => s.imageConnections);
-  const llm = useLLM();
+  const rawLlm = useLLM();
+  // 用量统计：小手机里发出的请求都记在「小手机」名下，归属这个聊天。
+  const llm = React.useMemo(
+    () => (rawLlm ? tagLlm(rawLlm, { source: 'phone', sub: 'phone.moments', ownerId: chatId, ownerKind: 'chat', ownerLabel: card.data.name }) : rawLlm),
+    [rawLlm, chatId, card.data.name],
+  );
   const image = useImage();
 
   const [contacts, setContacts] = React.useState<PhoneContact[] | null>(null);
