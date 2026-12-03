@@ -19,6 +19,7 @@
  * 的提示、把图贴到聊天记录或朋友圈动态里。没配生图连接时抛错，调用方
  * 把错写成系统提示。
  */
+import { tagLlm } from '../usage.js';
 import type { ImageService } from '@/core/image/types.js';
 import type { ImageConnection } from '@/core/image/types.js';
 import type { LLMConnection, LLMService } from '@/core/llm/types.js';
@@ -68,6 +69,8 @@ export async function generatePhoneImage(
 ): Promise<GeneratedPhoneImage> {
   const { llm, image, card, chatId } = deps;
   const rawPrompt = description.trim() || `${contact.name}，精美插画`;
+  // 用量统计：生图前的转写/写提示词记在「生图辅助」名下，归属这个聊天。
+  const usageOwner = { ownerId: chatId, ownerKind: 'chat' as const, ownerLabel: card.data.name };
   const connectionId = deps.phone.imageConnectionId || deps.imageConnections[0]?.id || '';
   if (!image || !connectionId) {
     throw new Error('还没配置生图连接，先到「设置 → 生图」里添加一个');
@@ -87,7 +90,7 @@ export async function generatePhoneImage(
       deps.imageGen.tagModel || deps.phone.chatModel || tagConnection.defaultModel || '';
     let rewritten = '';
     try {
-      const res = await rewriteTags(llm, {
+      const res = await rewriteTags(tagLlm(llm, { source: 'image', sub: 'image.tag', ...usageOwner }), {
         connectionId: tagConnection.id,
         model: tagModel,
         systemPrompt: deps.imageGen.tagPrompt || DEFAULT_TAG_PROMPT,
@@ -110,6 +113,7 @@ export async function generatePhoneImage(
           }),
           temperature: 0.7,
           maxTokens: 300,
+          usageTag: { source: 'image', sub: 'image.prompt', ...usageOwner },
         });
         const agentPrompt = result.text.trim();
         if (agentPrompt) positivePrompt = agentPrompt;

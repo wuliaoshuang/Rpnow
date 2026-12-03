@@ -228,7 +228,7 @@ export function NovelHistoryOverlay({ book, chapter, onClose }: NovelHistoryProp
               })}
             </ul>
           )}
-          <p className="nv-meta mt-4 border-t border-[var(--nv-rule)] pt-3">
+          <p className="nv-meta mt-4">
             每章最多留 {HISTORY_LIMITS.perChapter} 个版本（全书共 {HISTORY_LIMITS.chapterTotal} 个），整本书的快照最多留{' '}
             {HISTORY_LIMITS.bookSnapshots} 个，满了自动删最旧的。历史版本只存在这台设备上，不进云备份。
           </p>

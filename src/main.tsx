@@ -1,3 +1,4 @@
+import { setUsageScope } from './core/usage.js';
 import * as React from 'react';
 const { StrictMode, useEffect, useState } = React;
 import { createRoot } from 'react-dom/client';
@@ -365,6 +366,15 @@ function App() {
         onClose={() => setStatsOpen(false)}
         card={activeCard}
         chats={chats}
+        onOpenUsage={
+          activeChat
+            ? () => {
+                setStatsOpen(false);
+                setUsageScope({ ownerId: activeChat.id, ownerKind: 'chat', label: activeCard?.data.name ?? activeChat.title ?? '这个聊天' });
+                navigate('usage');
+              }
+            : undefined
+        }
       />
       {/* Group-chat builder sheet (opened from the right panel's ＋). */}
       <GroupChatSheet
@@ -473,7 +483,7 @@ function App() {
           title={routeTitle}
           topbarActions={
             NOVEL_BOOK_ROUTES.includes(route) ? (
-              <NovelBookMenu />
+              <NovelBookMenu onOpenUsage={() => navigate('usage')} />
             ) : route === 'card-store' || route === 'plugin-store' ? (
               // 商店页：顶栏右侧就是发布按钮。链接图标（连接面板）已从所有顶
               // 栏去掉，API 连接改走左侧栏底部的“API连接”和设置页。

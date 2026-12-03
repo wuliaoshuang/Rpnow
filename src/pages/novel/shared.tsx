@@ -8,6 +8,7 @@
 * modal), and the bottom section navigation.
 */
 
+import { setUsageScope } from '@/core/usage.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -15,6 +16,7 @@ Download,
 FileText,
 History,
 ListOrdered,
+BarChart3,
 MoreHorizontal,
 Search,
 Settings2,
@@ -221,7 +223,7 @@ const PERSONAS = [
 * TXT, 书评团， clear-all. Owns the review modal and the import file input,
 * so no page has to wire them.
 */
-export function NovelBookMenu() {
+export function NovelBookMenu({ onOpenUsage }: { onOpenUsage?: () => void } = {}) {
 const { book} = useNovelBook();
 const connections = useApp((s) => s.llmConnections);
 const settings = useApp((s) => s.settings);
@@ -263,6 +265,7 @@ content: [
 { role: 'user', content: base},
 ],
 stream: true,
+usageTag: { source: 'novel', sub: 'novel.review', ownerId: book.id, ownerKind: 'book', ownerLabel: book.title || '未命名的书' },
 });
 for await (const ev of stream) {
 if (ev.type === 'text') {
@@ -307,6 +310,17 @@ toast.success('已导出 Markdown');
 >
 <FileText className="size-3.5" aria-hidden="true" /> 导出 Markdown
 </DropdownMenuItem>
+{onOpenUsage ? (
+<DropdownMenuItem
+data-testid="novel-menu-usage"
+onClick={() => {
+setUsageScope({ ownerId: book.id, ownerKind: 'book', label: book.title || '未命名的书' });
+onOpenUsage();
+}}
+>
+<BarChart3 className="size-3.5" aria-hidden="true" /> 这本书的用量
+</DropdownMenuItem>
+) : null}
 <DropdownMenuItem onClick={() => fileRef.current?.click()}>
 <Upload className="size-3.5" aria-hidden="true" /> 导入 TXT
 </DropdownMenuItem>
@@ -434,26 +448,32 @@ active? 'text-[var(--nv-accent)]': 'text-[var(--nv-ink-muted)]',
 }
 
 /** Book identity line at the top of book pages: small cover, serif title, quiet stats. */
-export function NovelBookIdentity({ book}: { book: NovelBook}) {
-const words = totalWords(book);
-return (
-<div className="flex items-center gap-3" data-novel-identity>
-<div
-className="nv-serif flex h-14 w-10 shrink-0 items-center justify-center rounded-[4px] text-[17px] font-bold text-white shadow-sm"
-style={coverStyle(book.title)}
-aria-hidden="true"
->
-{(book.title || '无').slice(0, 1)}
-</div>
-<div className="min-w-0 flex-1">
-<p className="nv-serif truncate text-[19px] font-semibold leading-tight">{book.title || '无题'}</p>
-<p className="nv-meta mt-1 truncate tabular-nums">
-{book.chapters.length} 章 · {words.toLocaleString()} 字
-{(book.wordGoal?? 0) > 0? ` · 目标 ${Math.min(100, Math.round((words / book.wordGoal!) * 100))}%`: ''}
-</p>
-</div>
-</div>
-);
+export function NovelBookIdentity({ book }: { book: NovelBook }) {
+  const words = totalWords(book);
+  const goal = book.wordGoal ?? 0;
+  const pct = goal > 0 ? Math.min(100, Math.round((words / goal) * 100)) : 0;
+  return (
+    <div className="nv-card flex items-center gap-3 p-4" data-novel-identity>
+      <div
+        className="nv-serif flex h-16 w-12 shrink-0 items-center justify-center rounded-[6px] text-[19px] font-bold text-white shadow-sm"
+        style={coverStyle(book.title)}
+        aria-hidden="true"
+      >
+        {(book.title || '无').slice(0, 1)}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="nv-serif truncate text-[19px] font-semibold leading-tight">{book.title || '无题'}</p>
+        <p className="nv-meta mt-1 truncate tabular-nums">
+          {book.chapters.length} 章 · {words.toLocaleString()} 字{goal > 0 ? ` · 目标 ${pct}%` : ''}
+        </p>
+        {goal > 0 && (
+          <div className="nv-goal-track mt-2" aria-hidden="true">
+            <div className="nv-goal-fill" style={{ width: `${pct}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** Shared empty state when no book is open. */

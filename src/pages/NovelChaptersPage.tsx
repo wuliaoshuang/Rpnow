@@ -46,12 +46,14 @@ import {
   BookOpenText,
   Bookmark,
   ChevronDown,
+  Check,
   ChevronRight,
   Compass,
   Copy,
   FileText,
   GitFork,
   History,
+  ListOrdered,
   Loader2,
   MessageSquareText,
   MoreHorizontal,
@@ -59,10 +61,13 @@ import {
   Play,
   ScanSearch,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   Square,
   ThumbsUp,
+  ToggleRight,
   Trash2,
+  TriangleAlert,
   Undo2,
 } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -278,6 +283,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
           { role: 'user', content: `全书：\n${fullText}\n\n当前章节（第 ${chapterIndex + 1} 章 ${chapter.title}）：\n${chapter.content}` },
         ],
         temperature: 0.8,
+        usageTag: { source: 'novel', sub: 'novel.comments', ownerId: book.id, ownerKind: 'book', ownerLabel: book.title || '未命名的书' },
       });
       const raw = (res.text ?? '').replace(/^```(?:json)?\s*|```$/g, '').trim();
       const parsed = JSON.parse(raw) as Array<Partial<NovelComment>>;
@@ -337,8 +343,9 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
         <div className="mx-auto max-w-2xl">
           <NovelBookIdentity book={book} />
 
-          {/* ------------------------------------------------ 续写：指示 + 主按钮 + 写作设置 */}
-          <section className="mt-5 space-y-3" aria-label="续写">
+          {/* ------------------------------------------------ 卡片：写下一章（指示 + 唯一的主按钮 + 先看走向） */}
+          <section className="nv-card mt-3 space-y-3 p-4" aria-label="续写" data-card="write">
+            <h2 className="nv-card-title">写下一章</h2>
             <div className="space-y-1.5">
               <Label htmlFor="nv-instruction">本章指示（可不填）</Label>
               <Input
@@ -354,8 +361,9 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                 }}
               />
               {adoptNote && adoptNote.after === instruction && (
-                <div className="flex items-center gap-2 border-l-2 border-[var(--nv-ok)] pl-3" data-adopt-note role="status">
-                  <p className="nv-meta min-w-0 flex-1">
+                <div className="flex items-center gap-2 rounded-[10px] bg-[var(--nv-paper-sunken)] py-1 pl-3 pr-1" data-adopt-note role="status">
+                  <Check className="size-4 shrink-0 text-[var(--nv-ok)]" aria-hidden="true" />
+                  <p className="nv-meta min-w-0 flex-1 py-1.5">
                     已把评论放进本章指示{adoptNote.truncated ? '（太长，后面截掉了一些）' : ''}，下一章会照着写。可以直接改。
                   </p>
                   <Button
@@ -402,7 +410,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
               </p>
             )}
             {!generating && !undecided && (upcomingPlan || optionsLine || foreshadow.sent > 0) && (
-              <p className="nv-meta line-clamp-2 tabular-nums [overflow-wrap:anywhere]" data-apply-summary>
+              <p className="nv-meta line-clamp-2 rounded-[10px] bg-[var(--nv-paper-sunken)] px-3 py-2 tabular-nums [overflow-wrap:anywhere]" data-apply-summary>
                 这一章会带上：
                 {[upcomingPlan ? `细纲「${upcomingPlan.text}」` : '', optionsLine, foreshadow.sent > 0 ? `没收的伏笔 ${foreshadow.sent} 条` : '']
                   .filter(Boolean)
@@ -421,115 +429,125 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                 <Compass className="size-4" aria-hidden="true" /> 先看 3 个走向（会多调用一次模型）
               </Button>
             )}
-
-            <div className="border-y border-[var(--nv-rule)]">
-              <button
-                type="button"
-                data-write-setup
-                aria-expanded={setupOpen}
-                aria-controls="nv-write-setup"
-                onClick={() => setSetupOpen((v) => !v)}
-                className="nv-tap flex w-full cursor-pointer items-center gap-2 py-2 text-left"
-              >
-                <span className="shrink-0 text-[14px] font-medium">写作设置</span>
-                <span className="nv-meta min-w-0 flex-1 truncate text-right tabular-nums">
-                  每章约 {wordLabel} 字 · 一次 {chapterCount} 章{chapterCount > 1 ? (pauseOn ? ' · 每章停一下' : ' · 不停') : ''}
-                </span>
-                <ChevronDown
-                  className={cn('size-4 shrink-0 text-[var(--nv-ink-muted)] transition-transform motion-reduce:transition-none', setupOpen && 'rotate-180')}
-                  aria-hidden="true"
-                />
-              </button>
-              {setupOpen && (
-                <div id="nv-write-setup" className="space-y-4 pb-4 pt-1">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="nv-wordcount">单章字数</Label>
-                    <Select value={String(wordCount)} onValueChange={(v) => setWordCount(Number(v))}>
-                      <SelectTrigger id="nv-wordcount" className="h-11">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {WORD_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={String(o.value)}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="nv-count">一次写几章</Label>
-                    <Select value={String(chapterCount)} onValueChange={(v) => setChapterCount(Number(v))}>
-                      <SelectTrigger id="nv-count" className="h-11">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COUNT_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={String(o.value)}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {chapterCount > 1 && (
-                    <div className="flex min-h-11 items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <Label htmlFor="nv-pause-each">每章写完停一下</Label>
-                        <p className="nv-meta mt-0.5">{pauseOn ? '写完一章先给你看，点继续才写下一章。' : '已关闭：会一口气写完，中途只能点停止。'}</p>
-                      </div>
-                      <Switch
-                        id="nv-pause-each"
-                        checked={pauseOn}
-                        disabled={generating}
-                        onCheckedChange={(v) => updateBook((b) => ({ ...b, pauseEachChapter: v }))}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-              <button
-                type="button"
-                data-options-open
-                disabled={generating}
-                onClick={() => setOptionsOpen(true)}
-                className="nv-tap flex w-full cursor-pointer items-center gap-2 border-t border-[var(--nv-rule)] py-2 text-left disabled:opacity-50"
-              >
-                <span className="shrink-0 text-[14px] font-medium">本章开关</span>
-                <span className="nv-meta min-w-0 flex-1 truncate text-right">{optionsLine || '视角、出场角色、节奏、结尾 · 都没指定'}</span>
-                <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                data-plans-open
-                onClick={() => setPlansOpen(true)}
-                className="nv-tap flex w-full cursor-pointer items-center gap-2 border-t border-[var(--nv-rule)] py-2 text-left"
-              >
-                <span className="shrink-0 text-[14px] font-medium">章节细纲</span>
-                <span className="nv-meta min-w-0 flex-1 truncate text-right tabular-nums">
-                  {upcomingPlan ? `待写 ${pendingPlans} 条 · 下一章：${upcomingPlan.text}` : '还没有 · 每章一句计划'}
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                data-foreshadow-open
-                onClick={() => setForeshadowOpen({})}
-                className="nv-tap flex w-full cursor-pointer items-center gap-2 border-t border-[var(--nv-rule)] py-2 text-left"
-              >
-                <span className="shrink-0 text-[14px] font-medium">伏笔本</span>
-                <span className="nv-meta min-w-0 flex-1 truncate text-right tabular-nums">
-                  {foreshadow.open + foreshadow.resolved > 0 ? `未收 ${foreshadow.open} 条 · 已收 ${foreshadow.resolved} 条` : '还没有 · 记下埋了什么、收没收'}
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
-              </button>
-            </div>
           </section>
 
-          {/* ------------------------------------------------ 提示：后面可能对不上 / 伏笔没收 */}
+          {/* ------------------------------------------------ 卡片：写作设置（平时收起） */}
+          <section className="nv-card mt-3" aria-label="写作设置" data-card="setup">
+            <button
+              type="button"
+              data-write-setup
+              aria-expanded={setupOpen}
+              aria-controls="nv-write-setup"
+              onClick={() => setSetupOpen((v) => !v)}
+              className="nv-card-row cursor-pointer"
+            >
+              <span className="nv-card-icon" aria-hidden="true">
+                <SlidersHorizontal className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">写作设置</span>
+                <span className="nv-meta block truncate tabular-nums">
+                  每章约 {wordLabel} 字 · 一次 {chapterCount} 章{chapterCount > 1 ? (pauseOn ? ' · 每章停一下' : ' · 不停') : ''}
+                </span>
+              </span>
+              <ChevronDown
+                className={cn('size-4 shrink-0 text-[var(--nv-ink-muted)] transition-transform motion-reduce:transition-none', setupOpen && 'rotate-180')}
+                aria-hidden="true"
+              />
+            </button>
+            {setupOpen && (
+              <div id="nv-write-setup" className="nv-card-section space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="nv-wordcount">单章字数</Label>
+                  <Select value={String(wordCount)} onValueChange={(v) => setWordCount(Number(v))}>
+                    <SelectTrigger id="nv-wordcount" className="h-11">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {WORD_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={String(o.value)}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="nv-count">一次写几章</Label>
+                  <Select value={String(chapterCount)} onValueChange={(v) => setChapterCount(Number(v))}>
+                    <SelectTrigger id="nv-count" className="h-11">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNT_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={String(o.value)}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {chapterCount > 1 && (
+                  <div className="flex min-h-11 items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <Label htmlFor="nv-pause-each">每章写完停一下</Label>
+                      <p className="nv-meta mt-0.5">{pauseOn ? '写完一章先给你看，点继续才写下一章。' : '已关闭：会一口气写完，中途只能点停止。'}</p>
+                    </div>
+                    <Switch
+                      id="nv-pause-each"
+                      checked={pauseOn}
+                      disabled={generating}
+                      onCheckedChange={(v) => updateBook((b) => ({ ...b, pauseEachChapter: v }))}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* ------------------------------------------------ 卡片：写前准备（本章开关 / 章节细纲 / 伏笔本） */}
+          <section className="nv-card mt-3" aria-label="写前准备" data-card="prepare">
+            <h2 className="nv-card-title px-4 pb-1 pt-4">写前准备</h2>
+            <button type="button" data-options-open disabled={generating} onClick={() => setOptionsOpen(true)} className="nv-card-row cursor-pointer disabled:opacity-50">
+              <span className="nv-card-icon" aria-hidden="true">
+                <ToggleRight className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">本章开关</span>
+                <span className="nv-meta block truncate">{optionsLine || '视角、出场角色、节奏、结尾 · 都没指定'}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
+            </button>
+            <button type="button" data-plans-open onClick={() => setPlansOpen(true)} className="nv-card-row cursor-pointer">
+              <span className="nv-card-icon" aria-hidden="true">
+                <ListOrdered className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">章节细纲</span>
+                <span className="nv-meta block truncate tabular-nums">
+                  {upcomingPlan ? `待写 ${pendingPlans} 条 · 下一章：${upcomingPlan.text}` : '还没有 · 每章一句计划'}
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
+            </button>
+            <button type="button" data-foreshadow-open onClick={() => setForeshadowOpen({})} className="nv-card-row cursor-pointer">
+              <span className="nv-card-icon" aria-hidden="true">
+                <Bookmark className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">伏笔本</span>
+                <span className="nv-meta block truncate tabular-nums">
+                  {foreshadow.open + foreshadow.resolved > 0 ? `未收 ${foreshadow.open} 条 · 已收 ${foreshadow.resolved} 条` : '还没有 · 记下埋了什么、收没收'}
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-[var(--nv-ink-muted)]" aria-hidden="true" />
+            </button>
+          </section>
+
+          {/* ------------------------------------------------ 提示卡：后面可能对不上 / 伏笔没收 */}
           <MismatchNotice book={book} disabled={generating} canWrite={canWrite} onSmooth={() => setSmoothOpen(true)} />
           {reminder && (
-            <div className="mt-5 flex items-center gap-2 border-l-2 border-[var(--nv-rule-strong)] pl-3" data-foreshadow-reminder role="status">
+            <div className="nv-card nv-notice mt-3 flex items-center gap-2" data-foreshadow-reminder role="status">
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium tabular-nums">还有 {reminder.open} 条伏笔没收</p>
                 <p className="nv-meta mt-0.5 tabular-nums">
@@ -542,23 +560,23 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
             </div>
           )}
 
-          {/* ------------------------------------------------ 目录 */}
+          {/* ------------------------------------------------ 目录：每章一张卡 */}
           <section className="mt-6" aria-label="目录">
-            <div className="flex items-center gap-2">
-              <p className="nv-label min-w-0 flex-1 tabular-nums">目录 · {book.chapters.length} 章</p>
+            <div className="mb-1 flex items-center gap-2 pl-1">
+              <h2 className="nv-card-title min-w-0 flex-1 tabular-nums">目录 · {book.chapters.length} 章</h2>
               <Button size="touch" variant="ghost" className="shrink-0 rounded-full px-3 text-[14px]" disabled={generating || undecided > 0} onClick={addBlankChapter}>
                 <Plus className="size-4" aria-hidden="true" /> 新建空白章
               </Button>
             </div>
 
             {book.chapters.length === 0 ? (
-              <p className="border-t border-[var(--nv-rule)] py-10 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]">
+              <p className="nv-card px-4 py-10 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]">
                 还没有章节。点上面「提笔续写」让 AI 写，
                 <br />
                 或者「新建空白章」自己写。
               </p>
             ) : (
-              <ul className="border-t border-[var(--nv-rule)]" aria-label="章节列表">
+              <ul className="space-y-3" aria-label="章节列表">
                 {book.chapters.map((chapter, i) => {
                   const summaryLine = chapter.summary.trim() || toParagraphs(chapter.content)[0] || '';
                   const isLast = i === lastIndex;
@@ -567,15 +585,15 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                   const driftFresh = !!drift && drift.hash === contentHash(chapter.content);
                   const lockedByAlts = undecided > 0 && isLast;
                   return (
-                    <li key={chapter.id ?? i} id={`novel-chapter-${i}`} className="nv-row" data-chapter-row>
-                      <div className="flex items-center gap-1">
+                    <li key={chapter.id ?? i} id={`novel-chapter-${i}`} className="nv-card" data-chapter-row>
+                      <div className="flex items-center gap-1 pl-4 pr-1">
                         <button
                           type="button"
                           className="nv-tap flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 text-left"
                           onClick={() => setReadingIndex(i)}
                           aria-label={`阅读第 ${i + 1} 章 ${chapter.title || '未命名章节'}`}
                         >
-                          <span className="w-6 shrink-0 text-right text-[13px] tabular-nums text-[var(--nv-ink-muted)]">{i + 1}</span>
+                          <span className="nv-num">{i + 1}</span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
                               <span className="nv-serif min-w-0 flex-1 truncate text-[16px] font-medium">{chapter.title || '未命名章节'}</span>
@@ -583,9 +601,9 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                             </span>
                             {(summaryLine || chapter.partial || offBeat) && (
                               <span className="nv-meta mt-0.5 block truncate">
-                                {chapter.partial && <span className="mr-1.5 font-medium text-[var(--nv-warn)]">未写完</span>}
+                                {chapter.partial && <span className="nv-tag mr-1.5 text-[var(--nv-warn)]">未写完</span>}
                                 {offBeat && (
-                                  <span className="mr-1.5 font-medium text-[var(--nv-warn)]" data-chapter-offbeat>
+                                  <span className="nv-tag mr-1.5 text-[var(--nv-warn)]" data-chapter-offbeat>
                                     可能对不上
                                   </span>
                                 )}
@@ -658,8 +676,11 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                       </div>
 
                       {chapter.partial && (
-                        <div className="mb-3 ml-9 border-l-2 border-[var(--nv-warn)] pl-3" data-partial-callout>
-                          <p className="text-[14px] font-medium">这一章没写完</p>
+                        <div className="nv-card-section" data-partial-callout>
+                          <p className="flex items-center gap-1.5 text-[14px] font-medium">
+                            <TriangleAlert className="size-4 shrink-0 text-[var(--nv-warn)]" aria-hidden="true" />
+                            这一章没写完
+                          </p>
                           <p className="nv-meta mt-0.5">生成在半路停了，已写的部分都在。可以让 AI 从断的地方接着写，也可以自己改。</p>
                           <div className="mt-2 flex gap-2">
                             <Button
@@ -687,7 +708,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                         <AltCallout book={book} disabled={generating} canWrite={canWrite} onPick={() => setAltsOpen(true)} onMore={() => setAltStart(true)} />
                       )}
                       {isLast && !undecided && !chapter.partial && chapter.content.trim() !== '' && !generating && (
-                        <div className="mb-2 ml-9 flex flex-col items-start" data-last-tools>
+                        <div className="nv-card-section flex flex-col items-start !py-1" data-last-tools>
                           <Button
                             size="touch"
                             variant="ghost"
@@ -715,7 +736,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                           type="button"
                           data-drift-badge
                           onClick={() => void openDrift(i, false)}
-                          className="nv-tap mb-1 ml-9 flex cursor-pointer items-center text-left text-[13px] tabular-nums text-[var(--nv-ink-muted)]"
+                          className="nv-card-section nv-tap flex w-full cursor-pointer items-center !py-0 text-left text-[13px] tabular-nums text-[var(--nv-ink-muted)]"
                         >
                           {driftFresh
                             ? drift.findings.length
@@ -726,7 +747,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                       )}
 
                       {chapter.showSummary && (
-                        <div className="mb-3 ml-9 space-y-1.5" data-chapter-summary>
+                        <div className="nv-card-section space-y-1.5" data-chapter-summary>
                           <Label htmlFor={`nv-summary-${i}`}>本章摘要</Label>
                           <Textarea
                             id={`nv-summary-${i}`}
@@ -743,7 +764,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
                       )}
 
                       {chapter.showComments && (
-                        <div className="mb-3 ml-9" data-chapter-comments>
+                        <div className="nv-card-section" data-chapter-comments>
                           <div className="flex items-center gap-2">
                             <p className="nv-label min-w-0 flex-1">本章书评</p>
                             <Button
@@ -973,7 +994,7 @@ export function NovelChaptersPage({ route, onNavigate }: { route: Route; onNavig
             <p className="nv-meta text-center tabular-nums">
               本次已写 {pause.done} / {pause.total} 章 · 还剩 {pause.total - pause.done} 章
             </p>
-            <div className="border-y border-[var(--nv-rule)] py-3" data-pause-chapter>
+            <div className="rounded-[12px] bg-[var(--nv-paper-sunken)] p-3" data-pause-chapter>
               <p className="nv-serif text-[17px] font-semibold">{pausedChapter?.title || '未命名章节'}</p>
               <div className="rp-scroll nv-prose mt-2 max-h-[34dvh] overflow-y-auto" style={{ fontSize: 15, maxWidth: 'none' }}>
                 {toParagraphs(pausedChapter?.content ?? '').map((p, pi) => (

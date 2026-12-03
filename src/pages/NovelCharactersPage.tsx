@@ -58,13 +58,13 @@ export function NovelCharactersPage({ route, onNavigate }: { route: Route; onNav
             </Button>
           </div>
           {book.characters.length === 0 ? (
-            <p className="mt-3 border-t border-[var(--nv-rule)] py-10 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]">
+            <p className="mt-3 nv-card px-4 py-10 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]">
               还没有角色。
               <br />
               角色的名字、身份和描述都会发给 AI。
             </p>
           ) : (
-            <ul className="mt-3 border-t border-[var(--nv-rule)]" aria-label="角色列表">
+            <ul className="mt-3" aria-label="角色列表">
               {book.characters.map((c, i) => {
                 const nameMissing = !c.name.trim();
                 return (

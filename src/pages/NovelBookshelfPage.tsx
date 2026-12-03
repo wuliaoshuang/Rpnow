@@ -131,7 +131,8 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
   return (
     <NovelRoot className="relative h-full min-h-0">
       <div className="rp-scroll h-full min-h-0 overflow-y-auto overflow-x-hidden px-4 pb-24 pt-4">
-        <div className="mx-auto max-w-2xl space-y-4">
+        <div className="mx-auto max-w-2xl space-y-3">
+          <div className="nv-card space-y-3 p-4" data-card="shelf-tools">
           <div className="relative">
             <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--nv-ink-subtle)]" aria-hidden="true" />
             <Input
@@ -153,7 +154,7 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
                 <SelectItem value="chapters">章节最多</SelectItem>
               </SelectContent>
             </Select>
-            <p className="nv-meta min-w-0 flex-1 truncate tabular-nums">共 {novel.books.length} 本</p>
+            <span className="min-w-0 flex-1" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="icon-touch" variant="ghost" className="shrink-0 rounded-full" aria-label="书架的更多操作">
@@ -170,18 +171,20 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
               <Plus className="size-4" aria-hidden="true" /> 新建书籍
             </Button>
           </div>
+          </div>
           {fileInput}
+          <p className="nv-card-title pl-1 pt-2 tabular-nums">共 {novel.books.length} 本</p>
           {selecting && <p className="nv-meta">已进入多选：继续点选要删的书，再点下方的删除。</p>}
           {visibleBooks.length === 0 ? (
-            <p className="py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到匹配的书。</p>
+            <p className="nv-card px-4 py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到匹配的书。</p>
           ) : (
-            <ul className="grid grid-cols-3 gap-x-4 gap-y-5">
+            <ul className="grid grid-cols-3 gap-3">
               {visibleBooks.map((b) => {
                 const bw = totalWords(b);
                 const isActive = b.id === novel.activeBookId;
                 const isSelected = selectedIds.has(b.id);
                 return (
-                  <li key={b.id} className="min-w-0">
+                  <li key={b.id} className={`nv-card min-w-0 p-2 ${isSelected ? '!border-[var(--nv-accent)]' : ''}`} data-book-card>
                     <button
                       type="button"
                       className="block w-full cursor-pointer select-none text-left [-webkit-touch-callout:none]"
@@ -215,7 +218,7 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
                         <BookCover
                           title={b.title}
                           words={bw}
-                          className={`relative aspect-[2/3] w-full overflow-hidden rounded-[5px] shadow-[var(--nv-shadow)] transition-shadow ${isSelected ? 'ring-2 ring-[var(--nv-accent)] ring-offset-2 ring-offset-[var(--nv-paper)]' : ''}`}
+                          className={`relative aspect-[2/3] w-full overflow-hidden rounded-[8px]`}
                         />
                         {isSelected && (
                           <span className="absolute right-1.5 top-1.5 z-10 flex size-5 items-center justify-center rounded-full bg-[var(--nv-accent)] text-[var(--nv-accent-fg)] shadow">
@@ -227,10 +230,10 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
                             在读
                           </span>
                         )}
-                        {isSelected && <span className="absolute inset-0 rounded-[5px] bg-black/25" aria-hidden="true" />}
+                        {isSelected && <span className="absolute inset-0 rounded-[8px] bg-black/25" aria-hidden="true" />}
                       </span>
-                      <span className="nv-serif mt-2 block truncate text-[14px] font-medium leading-tight">{b.title || '无题'}</span>
-                      <span className="nv-meta mt-0.5 block truncate tabular-nums">
+                      <span className="nv-serif mt-2 block truncate px-0.5 text-[14px] font-medium leading-tight">{b.title || '无题'}</span>
+                      <span className="nv-meta mt-0.5 block truncate px-0.5 tabular-nums">
                         {b.chapters.length} 章 · {bw.toLocaleString()} 字
                       </span>
                     </button>
@@ -239,7 +242,7 @@ export function NovelBookshelfPage({ onNavigate }: { onNavigate: (r: Route) => v
               })}
             </ul>
           )}
-          {!selecting && <DeletedBooksEntry className="pt-2" />}
+          {!selecting && <DeletedBooksEntry />}
         </div>
       </div>
       {selecting && (

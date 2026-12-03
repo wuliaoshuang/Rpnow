@@ -56,7 +56,7 @@ export function DeletedBooksEntry({ className }: { className?: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="nv-tap flex w-full cursor-pointer items-center gap-3 border-y border-[var(--nv-rule)] py-3 text-left"
+        className="nv-card nv-card-row cursor-pointer"
       >
         <Trash2 className="size-4 shrink-0 text-[var(--rp-fg-muted)]" aria-hidden="true" />
         <span className="min-w-0 flex-1">

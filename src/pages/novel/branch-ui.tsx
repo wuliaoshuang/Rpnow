@@ -15,7 +15,7 @@
 
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, GitCompareArrows, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, GitCompareArrows, GitFork, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { useApp } from '@/state/store.js';
 import { diffLines } from '@/core/novel/diff.js';
 import { toParagraphs } from '@/core/novel/reader.js';
@@ -127,8 +127,11 @@ export function AltCallout({
   if (!live) return null;
   const count = live.alts.length + 1;
   return (
-    <div className="mb-3 ml-9 border-l-2 border-[var(--nv-accent)] pl-3" data-alt-callout>
-      <p className="text-[14px] font-medium tabular-nums">这一章有 {count} 条路，还没定</p>
+    <div className="nv-card-section" data-alt-callout>
+      <p className="flex items-center gap-1.5 text-[14px] font-medium tabular-nums">
+        <GitFork className="size-4 shrink-0 text-[var(--nv-accent)]" aria-hidden="true" />
+        这一章有 {count} 条路，还没定
+      </p>
       <p className="nv-meta mt-0.5">挑一条留下才能往下续写。没留的会存进「历史版本」，以后还能找回来。</p>
       <div className="mt-2 flex gap-2">
         <Button size="touch" variant="outline" className="rounded-full" disabled={disabled} data-alt-pick onClick={onPick}>
@@ -254,7 +257,7 @@ export function AltOverlay({ book, onClose }: { book: NovelBook; onClose: () => 
             <p className="nv-meta px-4 pb-2">
               红色是{nameOf(current)}里有、{nameOf(other)}里没有的；绿色反过来。这里只是对比，什么都不会改。
             </p>
-            <div className="border-y border-[var(--nv-rule)]" data-alt-diff>
+            <div className="nv-card" data-alt-diff>
               <DiffView key={`${current.id}:${other.id}`} rows={rows} />
             </div>
           </>
@@ -308,7 +311,7 @@ export function MismatchNotice({ book, disabled, canWrite, onSmooth }: { book: N
   const info = bookMismatch(book);
   if (!info) return null;
   return (
-    <div className="mt-5 border-l-2 border-[var(--nv-warn)] pl-3" data-mismatch-notice role="status">
+    <div className="nv-card nv-notice nv-notice-warn mt-3" data-mismatch-notice role="status">
       <p className="text-[14px] font-medium tabular-nums" data-mismatch-title>
         第 {info.index + 1} 章改过，后面 {info.pending.length} 章可能对不上
       </p>
@@ -383,7 +386,7 @@ export function SmoothOverlay({ bookId, onClose }: { bookId: string; onClose: ()
     const chapterId = chapter.id!;
     setStep({ kind: 'working', chapterId });
     setCalls((n) => n + 1);
-    const res = await ask(buildSmoothContext(now, at, mark.index), now.model);
+    const res = await ask(buildSmoothContext(now, at, mark.index), now.model, { sub: 'novel.smooth', book: now });
     if (!res.ok) {
       if (res.aborted) return;
       setStep({ kind: 'error', chapterId, message: res.error });
@@ -481,7 +484,7 @@ export function SmoothOverlay({ bookId, onClose }: { bookId: string; onClose: ()
             <p className="text-[14px] leading-relaxed text-[var(--nv-ink-muted)]">
               会从第 {info.pending[0]! + 1} 章开始，一章一章让 AI 对着新的前文看：只改确实对不上的句子，别的不动。每一章改出来先给你看对比，点「采用」才写进去；采用之前会先把旧的存进「历史版本」。
             </p>
-            <p className="border-l-2 border-[var(--nv-rule-strong)] pl-3 text-[14px] leading-relaxed tabular-nums" data-smooth-cost>
+            <p className="nv-card nv-notice text-[14px] leading-relaxed tabular-nums" data-smooth-cost>
               每看一章调用一次模型，全部顺完最多 {remaining} 次。随时可以停，停了以后没看的章节还会留着提示。
             </p>
             {!canAsk && <p className="nv-meta">还没有配置模型连接，先去「设置 → 在线」选一个。</p>}
@@ -506,12 +509,12 @@ export function SmoothOverlay({ bookId, onClose }: { bookId: string; onClose: ()
               </p>
               <p className="nv-meta">红色是原来的，绿色是顺过之后的。现在还没有写进去。</p>
               {step.verdict === 'short' && (
-                <p className="border-l-2 border-[var(--nv-warn)] pl-3 text-[13px] leading-relaxed text-[var(--nv-warn)]" data-smooth-short>
+                <p className="nv-card nv-notice nv-notice-warn text-[13px] leading-relaxed text-[var(--nv-warn)]" data-smooth-short>
                   注意：模型回的内容比原来短了很多（{countWords(step.reply).toLocaleString()} 字，原来 {countWords(step.original).toLocaleString()} 字），可能没写完或者删了情节。看清楚再决定，拿不准就跳过。
                 </p>
               )}
             </div>
-            <div className="border-y border-[var(--nv-rule)]" data-smooth-diff>
+            <div className="nv-card" data-smooth-diff>
               <DiffView key={step.chapterId} rows={rows} />
             </div>
           </>
@@ -525,7 +528,7 @@ export function SmoothOverlay({ bookId, onClose }: { bookId: string; onClose: ()
         )}
 
         {step.kind === 'error' && (
-          <div className="mx-auto max-w-2xl border-l-2 border-[var(--nv-warn)] pl-3" data-smooth-error>
+          <div className="mx-auto max-w-2xl nv-card nv-notice nv-notice-warn" data-smooth-error>
             <p className="text-[14px] font-medium tabular-nums">第 {stepChapter + 1} 章没顺成</p>
             <p className="nv-meta mt-0.5 [overflow-wrap:anywhere]">{step.message.replace(/[。.!！\s]+$/, '')}。这一章没有任何变化。</p>
           </div>

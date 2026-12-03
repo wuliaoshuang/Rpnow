@@ -405,7 +405,11 @@ await page.locator('[data-add-line="nv-rule-add"]').click();
 await page.waitForTimeout(300);
 await page.locator('[data-rule-row]').nth(1).locator('button[role="switch"]').click();
 await page.locator('[data-models-toggle]').click();
-await page.locator('#nv-review-model').fill('review-model');
+// 模型框改成了选择弹层（可选、可手动输入）：这里走手动输入
+await page.locator('#nv-review-model').click();
+await page.locator('[data-model-sheet="nv-review-model"] [data-model-custom]').fill('review-model');
+await page.locator('[data-model-sheet="nv-review-model"] [data-model-custom-use]').click();
+await page.locator('[data-model-sheet]').waitFor({ state: 'detached', timeout: 5000 });
 await page.waitForTimeout(400);
 await toChapters();
 

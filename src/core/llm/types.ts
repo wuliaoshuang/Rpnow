@@ -59,6 +59,25 @@ export interface LLMRequest {
   /** Provider-specific passthrough (e.g. reasoning effort, thinking budget). */
   extra?: Record<string, unknown>;
   signal?: AbortSignal;
+  /**
+   * Usage accounting tag (用量统计): where this request comes from. Read only
+   * by the LLM service's usage instrumentation — adapters never send it to
+   * the provider. Untagged requests are filed under 「其他」.
+   */
+  usageTag?: LLMUsageTag;
+}
+
+/** See `core/usage.ts` for the source / sub-kind vocabulary. */
+export interface LLMUsageTag {
+  /** Top-level bucket: roleplay / phone / novel / memory / image / other. */
+  source: string;
+  /** Sub-kind inside the source, e.g. `novel.continue`. */
+  sub?: string;
+  /** The chat or book the request belongs to. */
+  ownerId?: string;
+  ownerKind?: 'chat' | 'book';
+  /** Display name of the owner at request time (kept after it is deleted). */
+  ownerLabel?: string;
 }
 
 export type LLMStreamEvent =

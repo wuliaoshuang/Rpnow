@@ -15,6 +15,7 @@
  *   - 结果能复制成文本。不写世界书、不花钱、不动好感度。
  *   - 插件里“运势影响财运模拟器”那条线没搬：Rpnow 没有财富/股票模块。
  */
+import { tagLlm } from '@/core/usage.js';
 import * as React from 'react';
 import { ChevronLeft, Copy, MoonStar, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -49,7 +50,12 @@ export function Fortune({
 }) {
   const settings = useApp((s) => s.settings);
   const llmConnections = useApp((s) => s.llmConnections);
-  const llm = useLLM();
+  const rawLlm = useLLM();
+  // 用量统计：小手机里发出的请求都记在「小手机」名下，归属这个聊天。
+  const llm = React.useMemo(
+    () => (rawLlm ? tagLlm(rawLlm, { source: 'phone', sub: 'phone.fortune', ownerId: chatId, ownerKind: 'chat', ownerLabel: undefined }) : rawLlm),
+    [rawLlm, chatId],
+  );
 
   const [state, setState] = React.useState<FortuneState | null>(null);
   const [category, setCategory] = React.useState<FortuneCategoryId>('career');

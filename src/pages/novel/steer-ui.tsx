@@ -48,10 +48,17 @@ import { Button } from '@/components/ui/button';
 import { Input, Label, Switch } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/misc.js';
 import { cn } from '@/lib/utils.js';
+import { liveBook } from './history-actions.js';
 import { NovelSheet } from './NovelHistory.js';
 import { AutoTextarea, paperProps, useNovelPaper } from './paper.js';
 
 /* ------------------------------------------------------------------ one-shot model call */
+
+/** Which novel feature a one-shot request belongs to, and for which book (用量统计). */
+export interface NovelAskUsage {
+  sub: string;
+  book: { id: string; title: string };
+}
 
 export type AskResult = { ok: true; text: string } | { ok: false; error: string; aborted?: boolean };
 
@@ -76,7 +83,7 @@ export function useNovelAsk() {
   // on the unmounted sheet is a harmless no-op.
 
   const ask = React.useCallback(
-    async (ctx: { system: string; user: string }, model: string | undefined): Promise<AskResult> => {
+    async (ctx: { system: string; user: string }, model: string | undefined, usage: NovelAskUsage): Promise<AskResult> => {
       if (!llm || !connection) return { ok: false, error: '还没有配置模型连接，先去「设置 → 在线」选一个。' };
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -92,6 +99,8 @@ export function useNovelAsk() {
           stream: true,
           temperature: 1.0,
           signal: controller.signal,
+          // 用量统计：记在「小说」名下，归属这本书。
+          usageTag: { source: 'novel', sub: usage.sub, ownerId: usage.book.id, ownerKind: 'book', ownerLabel: usage.book.title || '未命名的书' },
         });
         for await (const ev of stream) {
           if (ev.type === 'text') text += ev.delta;
@@ -146,7 +155,8 @@ export function DirectionSheet({
   const load = React.useCallback(async () => {
     setState('loading');
     setError('');
-    const res = await ask(buildDirectionsContext(book, { plan: plan?.text, instruction, avoid: seenRef.current }), book.model);
+    const now = liveBook(book.id) ?? book; // the book as it is now, not the copy this sheet was opened with
+    const res = await ask(buildDirectionsContext(now, { plan: plan?.text, instruction, avoid: seenRef.current }), now.model, { sub: 'novel.directions', book: now });
     if (!res.ok) {
       if (res.aborted) return;
       setItems([]);
@@ -192,14 +202,14 @@ export function DirectionSheet({
           </div>
         )}
         {state === 'error' && (
-          <div className="border-l-2 border-[var(--nv-warn)] pl-3" data-direction-error>
+          <div className="nv-card nv-notice nv-notice-warn" data-direction-error>
             <p className="text-[14px] font-medium">这次没拿到走向</p>
             <p className="nv-meta mt-0.5 [overflow-wrap:anywhere]">{error} 可以再试一次，也可以在下面自己写一句；关掉这里照常「提笔续写」也行。</p>
           </div>
         )}
         {state === 'ready' && (
           <>
-            <ul role="radiogroup" aria-label="走向" className="border-y border-[var(--nv-rule)]">
+            <ul role="radiogroup" aria-label="走向">
               {items.map((it, i) => (
                 <li key={i} className="nv-row">
                   <button
@@ -319,7 +329,7 @@ export function OptionsSheet({
     <NovelSheet label="本章开关" title="本章开关" onClose={onClose}>
       <div className="pb-1" data-options-sheet>
         <p className="nv-meta">只管接下来新写的这一章，写出来就自动清空；一次连写多章时只管第一章。</p>
-        <div className="mt-1 divide-y divide-[var(--nv-rule)]">
+        <div className="nv-card mt-1 divide-y divide-[var(--nv-rule)] px-4">
           <ChipGroup label="视角">
             <Chip on={!o.pov} onClick={() => set({ pov: undefined })} data-opt="pov-none">
               不指定
@@ -504,7 +514,8 @@ export function PlansOverlay({
 
   const runDraft = async () => {
     setDraft({ state: 'loading', items: [], error: '' });
-    const res = await ask(buildPlanDraftContext(book, { pending: pending.map((p) => p.text) }), book.model);
+    const now = liveBook(book.id) ?? book;
+    const res = await ask(buildPlanDraftContext(now, { pending: pending.map((p) => p.text) }), now.model, { sub: 'novel.plans', book: now });
     if (!res.ok) {
       if (res.aborted) return;
       setDraft({ state: 'error', items: [], error: res.error });
@@ -550,13 +561,13 @@ export function PlansOverlay({
           <section className="mt-4" aria-label="待写的细纲">
             <p className="nv-label">待写</p>
             {pending.length === 0 ? (
-              <p className="border-t border-[var(--nv-rule)] py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-plans-empty>
+              <p className="nv-card px-4 py-8 text-center text-[14px] leading-relaxed text-[var(--nv-ink-muted)]" data-plans-empty>
                 还没有待写的细纲。
                 <br />
                 在下面加一条，或者让 AI 按大纲拆几条。
               </p>
             ) : (
-              <ul className="mt-1 border-t border-[var(--nv-rule)]" data-plans-pending>
+              <ul className="mt-1" data-plans-pending>
                 {pending.map((p, i) => (
                   <li key={p.id} className="nv-row" data-plan-row={p.id} data-plan-next={next?.id === p.id ? 'true' : 'false'}>
                     {editing === p.id ? (
@@ -609,7 +620,7 @@ export function PlansOverlay({
             )}
           </section>
 
-          <section className="mt-5 space-y-3 border-t border-[var(--nv-rule)] pt-4" aria-label="添加细纲">
+          <section className="nv-card mt-3 space-y-3 p-4" aria-label="添加细纲">
             <AddLine
               id="nv-plan-add"
               label="加一条细纲"
@@ -643,7 +654,7 @@ export function PlansOverlay({
               </>
             )}
             {draft && (
-              <div className="border-l-2 border-[var(--nv-rule-strong)] pl-3" data-plan-draft-panel data-plan-draft-state={draft.state}>
+              <div className="nv-card nv-notice" data-plan-draft-panel data-plan-draft-state={draft.state}>
                 {draft.state === 'loading' && (
                   <div className="flex min-h-16 items-center gap-2 text-[14px] text-[var(--nv-ink-muted)]">
                     <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> 正在按大纲拆细纲……
@@ -719,7 +730,7 @@ export function PlansOverlay({
           {used.length > 0 && (
             <section className="mt-6" aria-label="用过的细纲">
               <p className="nv-label">用过的</p>
-              <ul className="mt-1 border-t border-[var(--nv-rule)]" data-plans-used>
+              <ul className="mt-1" data-plans-used>
                 {used.map((p) => (
                   <li key={p.id} className="nv-row flex items-start gap-1" data-plan-row={p.id}>
                     <div className="min-w-0 flex-1 py-3">
@@ -764,11 +775,11 @@ export function RulesEditor({ book, onUpdate }: { book: NovelBook; onUpdate: (fn
   const setRules = (fn: (list: ReturnType<typeof bookRules>) => ReturnType<typeof bookRules>) => onUpdate((b) => ({ ...b, rules: fn(bookRules(b)) }));
 
   return (
-    <div className="space-y-1.5 py-4" data-novel-rules>
-      <p className="text-[14px] font-medium">设定铁律</p>
+    <div className="space-y-1.5" data-novel-rules>
+      <h2 className="nv-card-title">设定铁律</h2>
       <p className="nv-meta">这本书里不能违背的事实，比如「林晚不会游泳」。打开的每一条，每次让 AI 写东西（续写、重写、接着写、局部改写、出走向、拆细纲）都会带上。</p>
       {rules.length > 0 && (
-        <ul className="border-y border-[var(--nv-rule)]" aria-label="铁律列表">
+        <ul aria-label="铁律列表">
           {rules.map((r, i) => (
             <li key={r.id} className="nv-row" data-rule-row={r.id} data-rule-on={r.off ? 'false' : 'true'}>
               {editing === r.id ? (

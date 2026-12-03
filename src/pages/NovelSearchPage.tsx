@@ -145,7 +145,7 @@ export function NovelSearchPage({ route, onNavigate }: { route: Route; onNavigat
           </div>
 
           {searched !== null && matches.length === 0 && (
-            <p className="mt-6 border-t border-[var(--nv-rule)] py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到「{searched}」。</p>
+            <p className="mt-6 nv-card px-4 py-10 text-center text-[14px] text-[var(--nv-ink-muted)]">没有找到「{searched}」。</p>
           )}
 
           {matches.length > 0 && (
@@ -169,7 +169,7 @@ export function NovelSearchPage({ route, onNavigate }: { route: Route; onNavigat
                   全部替换
                 </Button>
               </div>
-              <ul className="border-t border-[var(--nv-rule)]" aria-label="匹配列表">
+              <ul aria-label="匹配列表">
                 {matches.map((m, i) => (
                   <li key={i} className="nv-row">
                     <button

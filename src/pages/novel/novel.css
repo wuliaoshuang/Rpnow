@@ -39,6 +39,10 @@
   --nv-diff-add-mark: rgba(47, 107, 63, 0.44);
   --nv-shadow: 0 1px 2px rgba(43, 38, 34, 0.06), 0 8px 24px rgba(43, 38, 34, 0.08);
   --nv-scrim: rgba(43, 38, 34, 0.42);
+  /* cards: a panel that sits a little above the paper (目录页卡片式) */
+  --nv-card: #fffdf8;
+  --nv-card-border: #e7dfcf;
+  --nv-card-shadow: 0 1px 2px rgba(43, 38, 34, 0.05), 0 4px 12px rgba(43, 38, 34, 0.05);
 
   /* type */
   --nv-font-body: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Source Han Serif CN', STSong, SimSun, serif;
@@ -94,6 +98,9 @@
   --nv-diff-add-mark: rgba(134, 192, 143, 0.44);
   --nv-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
   --nv-scrim: rgba(0, 0, 0, 0.6);
+  --nv-card: #201f1d;
+  --nv-card-border: #33312d;
+  --nv-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
   color-scheme: dark;
 }
 
@@ -119,6 +126,9 @@
   --nv-diff-add-mark: rgba(27, 94, 52, 0.48);
   --nv-shadow: 0 1px 2px rgba(34, 49, 42, 0.08), 0 8px 24px rgba(34, 49, 42, 0.12);
   --nv-scrim: rgba(34, 49, 42, 0.45);
+  --nv-card: #e0f0dd;
+  --nv-card-border: #b9d4b6;
+  --nv-card-shadow: 0 1px 2px rgba(34, 49, 42, 0.07), 0 4px 12px rgba(34, 49, 42, 0.07);
   color-scheme: light;
 }
 
@@ -176,17 +186,15 @@
   color: var(--nv-ink-subtle);
 }
 
-/* Long setting fields (worldview, outline): a quiet ruled sheet, not a form box. */
+/* Long setting fields (worldview, outline): a page-coloured writing box inside its card. */
 .nv-root .nv-sheet-field {
   display: block;
   width: 100%;
   resize: none;
-  border: 0;
-  border-top: 1px solid var(--nv-rule);
-  border-bottom: 1px solid var(--nv-rule);
-  border-radius: 0;
-  background: transparent;
-  padding: 12px 0;
+  border: 1px solid var(--nv-rule);
+  border-radius: 12px;
+  background: var(--nv-paper);
+  padding: 12px 14px;
   outline: none;
   font-family: var(--nv-font-body);
   font-size: 16px;
@@ -195,7 +203,7 @@
   caret-color: var(--nv-accent);
 }
 .nv-root .nv-sheet-field:focus-visible {
-  border-bottom-color: var(--nv-accent);
+  border-color: var(--nv-accent);
 }
 .nv-root .nv-sheet-field::placeholder {
   color: var(--nv-ink-subtle);
@@ -209,11 +217,31 @@
   min-width: 44px;
 }
 
-/* Quiet list row (chapters, versions, matches): rule below, no card. */
+/*
+ * List row. On the paper each row is its own small card; inside a card
+ * (`.nv-card`) it falls back to a quiet hairline row, so cards never nest.
+ */
 .nv-root .nv-row {
-  border-bottom: 1px solid var(--nv-rule);
+  margin-top: 10px;
+  border: 1px solid var(--nv-card-border);
+  border-radius: 14px;
+  background-color: var(--nv-card);
+  box-shadow: var(--nv-card-shadow);
+  padding-inline: 14px;
 }
-.nv-root .nv-row:last-child {
+.nv-root .nv-row:first-child {
+  margin-top: 0;
+}
+.nv-root .nv-card .nv-row {
+  margin-top: 0;
+  border: 0;
+  border-bottom: 1px solid var(--nv-rule);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.nv-root .nv-card .nv-row:last-child {
   border-bottom: 0;
 }
 
@@ -302,4 +330,130 @@
   background-color: var(--nv-accent-soft);
   outline-color: var(--nv-accent);
   outline-style: solid;
+}
+
+/* ------------------------------------------------------------------ cards (目录页卡片式样板) */
+
+/*
+ * One card = one group. Lighter than the paper, hairline edge, soft shadow,
+ * one radius (16px). Cards never nest: a block inside a card is a
+ * `.nv-card-section` (hairline on top), not another card.
+ */
+.nv-root .nv-card {
+  background-color: var(--nv-card);
+  border: 1px solid var(--nv-card-border);
+  border-radius: 16px;
+  box-shadow: var(--nv-card-shadow);
+}
+.nv-root .nv-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--nv-ink);
+}
+.nv-root .nv-card-section {
+  border-top: 1px solid var(--nv-rule);
+  padding: 12px 16px;
+}
+/* A row inside a card: icon, label over value, chevron. Hairline starts after the icon. */
+.nv-root .nv-card-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  text-align: left;
+}
+.nv-root .nv-card-row + .nv-card-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 60px;
+  right: 16px;
+  border-top: 1px solid var(--nv-rule);
+}
+.nv-root .nv-card-icon {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background-color: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+/* Notice card: the tone is carried by the edge bar AND an icon + words (never colour alone). */
+.nv-root .nv-notice {
+  --nv-notice-tone: var(--nv-rule-strong);
+  box-shadow:
+    inset 4px 0 0 var(--nv-notice-tone),
+    var(--nv-card-shadow);
+  padding: 14px 16px 14px 20px;
+}
+.nv-root .nv-notice-warn,
+.nv-root .nv-notice[data-tone='warn'] {
+  --nv-notice-tone: var(--nv-warn);
+}
+.nv-root .nv-notice-accent,
+.nv-root .nv-notice[data-tone='accent'] {
+  --nv-notice-tone: var(--nv-accent);
+}
+.nv-root .nv-notice-ok,
+.nv-root .nv-notice[data-tone='ok'] {
+  --nv-notice-tone: var(--nv-ok);
+}
+/* Small status tag (未写完 / 可能对不上): outlined, text in the tone colour. */
+.nv-root .nv-tag {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+/* Chapter number chip. */
+.nv-root .nv-num {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background-color: var(--nv-paper-sunken);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--nv-ink-muted);
+}
+/* Word-goal bar inside the book card. */
+.nv-root .nv-goal-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--nv-paper-sunken);
+}
+.nv-root .nv-goal-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--nv-accent);
+}
+/* A notice inside a card or a row-card is a flat tinted block, not a second card. */
+.nv-root .nv-card .nv-notice,
+.nv-root .nv-row .nv-notice {
+  border: 0;
+  border-radius: 10px;
+  background-color: var(--nv-paper-sunken);
+  box-shadow: inset 4px 0 0 var(--nv-notice-tone);
+  padding: 10px 12px 10px 16px;
+}
+/* Quoted passage (the sentence a finding points at, the paragraph being rewritten). */
+.nv-root .nv-quote {
+  border-radius: 10px;
+  background-color: var(--nv-paper-sunken);
+  padding: 10px 12px;
 }

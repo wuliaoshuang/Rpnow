@@ -353,8 +353,17 @@ await writeBtn().waitFor({ timeout: 15000 });
   check('小说页面外层带着 nv-root，设计变量都在', info.isRoot && info.vars.every((x) => x !== ''), JSON.stringify(info.vars));
   check('正文字体是系统衬线 / 宋体栈，行距 1.85', info.vars[6].includes('Songti SC') && /serif$/.test(info.vars[6]) && info.vars[8] === '1.85');
   check('没选过纸张：跟着应用的浅色 / 深色走', info.paper === (appOutside.appDark ? 'dark' : 'light'), `${info.paper} / appDark=${appOutside.appDark}`);
-  check('变量没有漏到小说页面外（body / 顶栏 / html 上都没有）', info.outsideVar === '' && info.headerVar === '' && info.htmlVar === '');
-  check('应用自己的颜色没被改：顶栏、body 底色、--rp-bg 和在设置页时一样', info.header === appOutside.header && info.body === appOutside.body && info.rpBg === appOutside.rpBg, JSON.stringify([info.header, appOutside.header]));
+  // 卡片式改版：小说页的顶栏跟着纸色走（顶栏上有纸的变量）；body / html 仍然没有
+  check('变量没有漏到 body / html 上；小说页的顶栏跟着纸走（顶栏上有纸的变量）', info.outsideVar === '' && info.htmlVar === '' && info.headerVar === info.vars[0]);
+  check('应用自己的颜色没被改：body 底色、--rp-bg 和在设置页时一样；只有小说页的顶栏换成纸色', info.header !== appOutside.header && info.body === appOutside.body && info.rpBg === appOutside.rpBg, JSON.stringify([info.header, appOutside.header]));
+  {
+    // 离开小说页，顶栏马上变回应用自己的颜色
+    await go('#/settings');
+    const h = await page.evaluate(() => ({ bg: getComputedStyle(document.querySelector('header')).backgroundColor, v: getComputedStyle(document.querySelector('header')).getPropertyValue('--nv-paper').trim() }));
+    check('离开小说页：顶栏变回应用自己的颜色，纸的变量也没了', h.bg === appOutside.header && h.v === '', JSON.stringify(h));
+    await go('#novel-chapters');
+    await writeBtn().waitFor({ timeout: 15000 });
+  }
   check('小说页面里的 --rp-bg 换成了纸色（只在里面）', info.rootRpBg !== info.rpBg && info.rootRpBg === info.vars[0]);
   check('界面字体是系统无衬线栈', /sans-serif$/.test(info.fontUi.trim()), info.fontUi);
 }
@@ -742,10 +751,12 @@ console.log('# 目录页（U3）');
       chips: main.querySelectorAll('button[aria-label^="跳到第"]').length,
     };
   });
-  check('整页只有一个主按钮：提笔续写（满宽），本章指示就在它上面', info.primary.length === 1 && info.primary[0] === '提笔续写' && info.order && info.writeW > 330, JSON.stringify(info.primary));
+  // 卡片式改版：按钮在「写下一章」卡里，占满卡的内宽（390 宽屏上 326px）
+  check('整页只有一个主按钮：提笔续写（占满卡片内宽），本章指示就在它上面', info.primary.length === 1 && info.primary[0] === '提笔续写' && info.order && info.writeW >= 320, JSON.stringify(info.primary));
   check('字数 / 章数 / 每章停一下 收在「写作设置」里，平时只显示一行摘要', info.setupOpen === 'false' && info.hidden === '0,0,0' && info.setupSummary.includes('每章约 2500 字') && info.setupSummary.includes('一次 1 章'), info.setupSummary);
-  check('章节是安静的一行：序号、标题、字数、摘要', info.rows === 5 && /^1 旧章1 611 字 旧摘要1号/.test(info.rowText), info.rowText);
-  check('章节行不是卡片（没有四周边框、圆角、底色），标题用衬线', info.rowCard === '0px|0px|0px|rgba(0, 0, 0, 0)' && info.titleFont.includes('Songti SC'), info.rowCard);
+  check('每章一张卡，第一行是：序号、标题、字数、摘要', info.rows === 5 && /^1 旧章1 611 字 旧摘要1号/.test(info.rowText), info.rowText);
+  // 卡片式改版：每章一张卡（四周细边、16px 圆角、比纸稍亮的底）
+  check('每章是一张卡片（四周细边、圆角、卡片底色），标题用衬线', info.rowCard === '1px|1px|16px|rgb(255, 253, 248)' && info.titleFont.includes('Songti SC'), info.rowCard);
   check('每行只有两个按钮：点行阅读 + 「更多」菜单', info.rowButtons === 2);
 }
 {
@@ -1087,20 +1098,23 @@ await page.locator('#nv-world').waitFor({ timeout: 5000 });
       labels: ids.map(labelAbove).join(),
       stacked: tops.every((t, i) => i === 0 || t > tops[i - 1]),
       sameLeft: new Set(ids.map((id) => Math.round(box(`#${id}`).left))).size === 1,
-      fullWidth: ids.every((id) => box(`#${id}`).width > 330),
+      fullWidth: ids.every((id) => box(`#${id}`).width >= 320),
       worldFont: w.fontFamily,
       worldLeading: parseFloat(w.lineHeight) / parseFloat(w.fontSize),
       worldSides: [w.borderLeftWidth, w.borderRightWidth, w.borderRadius, w.backgroundColor].join('|'),
-      cards: document.querySelectorAll('main [data-nv-root] .rounded-2xl.border').length,
+      cards: document.querySelectorAll('main [data-nv-root] .rp-scroll section.nv-card').length,
+      nested: document.querySelectorAll('main [data-nv-root] .nv-card .nv-card').length,
       models: ['#nv-model', '#nv-review-model', '#nv-comment-model'].map((s) => document.querySelectorAll(s).length).join(),
       modelsRow: q('[data-models-toggle]').innerText.replace(/\s+/g, ' '),
     };
   });
   check('设定页：标签都在输入框上面', info.labels === 'true,true,true,true,true', info.labels);
-  check('设定页：一行一件事（每个输入框各占一行、左边对齐、占满宽度）', info.stacked && info.sameLeft && info.fullWidth);
-  check('世界观 / 大纲像纸页：衬线、行距宽、没有左右边框和底色', info.worldFont.includes('Songti SC') && info.worldLeading >= 1.75 && info.worldSides === '0px|0px|0px|rgba(0, 0, 0, 0)', info.worldSides);
-  check('设定页不再是一张张卡片', info.cards === 0);
-  check('三个模型输入框收在「模型」一行里，平时不摊开', info.models === '0,0,0' && info.modelsRow.includes('都用默认模型'));
+  check('设定页：一行一件事（每个输入框各占一行、左边对齐、占满卡片内宽）', info.stacked && info.sameLeft && info.fullWidth);
+  // 卡片式改版：长文本框是卡片里一块纸色的写字区（细边、12px 圆角、纸色底）
+  check('世界观 / 大纲是卡片里的纸色写字区：衬线、行距宽、细边圆角、纸色底', info.worldFont.includes('Songti SC') && info.worldLeading >= 1.75 && info.worldSides === '1px|1px|12px|rgb(246, 241, 231)', info.worldSides);
+  // 卡片式改版：设定页分成 5 张卡（基本信息 / 大纲 / 设定铁律 / 目标与内容 / 模型），卡片不套卡片
+  check('设定页分成 5 张卡，卡片不套卡片', info.cards === 5 && info.nested === 0, `${info.cards}/${info.nested}`);
+  check('三个模型选择框收在「模型」一行里，平时不摊开', info.models === '0,0,0' && info.modelsRow.includes('都用默认模型'));
 }
 {
   const h1 = await page.evaluate(() => document.querySelector('#nv-world').getBoundingClientRect().height);
@@ -1116,10 +1130,10 @@ await page.locator('#nv-world').waitFor({ timeout: 5000 });
 }
 await page.locator('main [data-models-toggle]').click();
 await page.waitForTimeout(250);
-check('点开「模型」：三个输入框各占一行，标签在上', await page.evaluate(() => {
+check('点开「模型」：三个模型选择框各占一行，标签在上', await page.evaluate(() => {
   const ids = ['nv-model', 'nv-review-model', 'nv-comment-model'];
   const b = ids.map((id) => document.querySelector(`#${id}`).getBoundingClientRect());
-  return b.every((x, i) => (i === 0 || x.top > b[i - 1].bottom) && x.width > 330 && x.height >= 44) && ids.every((id) => document.querySelector(`label[for="${id}"]`).getBoundingClientRect().bottom <= document.querySelector(`#${id}`).getBoundingClientRect().top + 1);
+  return b.every((x, i) => (i === 0 || x.top > b[i - 1].bottom) && x.width >= 320 && x.height >= 44) && ids.every((id) => document.querySelector(`label[for="${id}"]`).getBoundingClientRect().bottom <= document.querySelector(`#${id}`).getBoundingClientRect().top + 1);
 }));
 check('设定页输入框和开关行都够 44px，没有横向溢出', (await small(['main #nv-title', 'main #nv-goal', 'main [data-models-toggle]'])).length === 0 && (await overflowing('main [data-nv-root]')).length === 0, JSON.stringify(await overflowing('main [data-nv-root]')));
 await page.locator('main [data-nv-root] .rp-scroll').first().evaluate((el) => (el.scrollTop = 0));
@@ -1143,7 +1157,7 @@ await page.waitForTimeout(300);
     const cs = getComputedStyle(r);
     return {
       n: rows.length,
-      stacked: inputs.every((b, i) => i === 0 || b.top >= inputs[i - 1].bottom) && inputs.every((b) => b.width > 330),
+      stacked: inputs.every((b, i) => i === 0 || b.top >= inputs[i - 1].bottom) && inputs.every((b) => b.width >= 320),
       labels: labels.length === 3 && labels.every(Boolean),
       card: [cs.borderLeftWidth, cs.borderRadius, cs.backgroundColor].join('|'),
       hint: rows[1].innerText.includes('角色名是必填的'),
@@ -1151,7 +1165,8 @@ await page.waitForTimeout(300);
     };
   });
   check('角色页：名字 / 身份 / 描述各占一行，标签在上', info.n === 2 && info.stacked && info.labels);
-  check('角色不是卡片；没填名字的角色有红字提示', info.card === '0px|0px|rgba(0, 0, 0, 0)' && info.hint && info.head === '阿尔', info.card);
+  // 卡片式改版：每个角色一张卡
+  check('每个角色一张卡；没填名字的角色有红字提示', info.card === '1px|14px|rgb(255, 253, 248)' && info.hint && info.head === '阿尔', info.card);
 }
 check('角色页按钮够 44px，没有横向溢出', (await small(['main button[aria-label="新建小说角色"]', 'main button[aria-label="删除角色"]', 'main [data-character-row] input'])).length === 0 && (await overflowing('main [data-nv-root]')).length === 0, JSON.stringify(await small(['main button[aria-label="新建小说角色"]', 'main button[aria-label="删除角色"]', 'main [data-character-row] input'])));
 await shot('characters-light');
@@ -1259,10 +1274,12 @@ for (const paper of ['dark', 'eye']) {
       meta: window.__nv.contrast(getComputedStyle(meta).color, window.__nv.bgOf(meta)),
       btn: window.__nv.contrast(getComputedStyle(btn).color, getComputedStyle(btn).backgroundColor),
       header: getComputedStyle(document.querySelector('header')).backgroundColor,
+      headerPaper: document.querySelector('header').dataset.nvPaper,
     };
   });
   check(`${paper}：目录页标题、小字、主按钮上的字对比度都 ≥ 4.5`, info.title >= 4.5 && info.meta >= 4.5 && info.btn >= 4.5, JSON.stringify(Object.values(info).slice(0, 3).map((x) => x.toFixed(1))));
-  check(`${paper}：应用顶栏的颜色没跟着变`, info.header === appOutside.header);
+  // 卡片式改版：小说页的顶栏跟着纸色走
+  check(`${paper}：小说页的顶栏跟着纸色走`, info.header !== appOutside.header && info.headerPaper === paper, info.header);
   await shot(`chapters-${paper}`);
 }
 await setPaper('auto');

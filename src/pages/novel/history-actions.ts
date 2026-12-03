@@ -204,6 +204,24 @@ export async function guardedDeleteCharacter(bookId: string, characterId: string
   return res.ok;
 }
 
+/**
+ * Replace the book's outline (AI 写大纲 → 采用). The whole book is saved as
+ * ONE history version first; if that cannot be written the outline is NOT
+ * changed. An empty new outline is refused — this path never clears one.
+ * The store is updated synchronously inside `mutateBook`, so the very next
+ * model request (which reads `liveBook`) already carries the new outline.
+ */
+export async function guardedOutlineChange(bookId: string, outline: string): Promise<boolean> {
+  const book = liveBook(bookId);
+  const next = outline.trim();
+  if (!book || !next) return false;
+  if ((book.outline ?? '') === next) return true;
+  const res = await guarded([{ bookId, title: book.title, inputs: [{ kind: 'book', reason: '采用 AI 大纲前', book }] }], () =>
+    mutateBook(bookId, (b) => ({ ...b, outline: next })),
+  );
+  return res.ok;
+}
+
 /** Go back to a version. The current content is snapshotted first. */
 export async function guardedRestore(bookId: string, snap: NovelSnapshot): Promise<boolean> {
   const book = liveBook(bookId);

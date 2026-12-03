@@ -40,6 +40,7 @@
  * 不涨。群聊记录每轮同步进世界书“{群名}的群聊记录”，成员在之后
  * 的一对一里也能记得群里发生过的事。
  */
+import { tagLlm } from '@/core/usage.js';
 import * as React from 'react';
 import { CalendarHeart, Camera, Check, ChevronLeft, Heart, Image as ImageIcon, Plus, RotateCcw, Send, Settings, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useApp } from '@/state/store.js';
@@ -155,7 +156,12 @@ export function WeChat({
   const settings = useApp((s) => s.settings);
   const llmConnections = useApp((s) => s.llmConnections);
   const imageConnections = useApp((s) => s.imageConnections);
-  const llm = useLLM();
+  const rawLlm = useLLM();
+  // 用量统计：小手机里发出的请求都记在「小手机」名下，归属这个聊天。
+  const llm = React.useMemo(
+    () => (rawLlm ? tagLlm(rawLlm, { source: 'phone', sub: 'phone.wechat', ownerId: chatId, ownerKind: 'chat', ownerLabel: card.data.name }) : rawLlm),
+    [rawLlm, chatId, card.data.name],
+  );
   const image = useImage();
 
   /** null = 还在读缓存（第一次打开这个聊天时出现）。 */
@@ -833,6 +839,13 @@ export function WeChat({
         messages: llmMessages,
         temperature: 0.8,
         maxTokens: 300,
+        usageTag: {
+          source: 'phone',
+          sub: opts.groupNote ? 'phone.group' : 'phone.wechat',
+          ownerId: chatId,
+          ownerKind: 'chat' as const,
+          ownerLabel: card.data.name,
+        },
       };
       try {
         let result: LLMResult;

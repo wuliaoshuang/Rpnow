@@ -12,6 +12,7 @@
  *     to a message or used as the card avatar.
  */
 
+import { tagLlm } from '@/core/usage.js';
 import * as React from 'react';
 import { Dices, FileText, ImageIcon, Loader2, Sparkles, Wand2 } from 'lucide-react';
 import {
@@ -440,7 +441,7 @@ export function ImageStudio({ open, onOpenChange, card, chat, onAttach, onUseAsA
     try {
       // 转写走共用的 rewriteTags（和小手机生图前那次是同一套：同一个转写
       // 提示词、同一个字数上限、同一个 temperature）。
-      const res = await rewriteTags(llm, {
+      const res = await rewriteTags(tagLlm(llm, { source: 'image', sub: 'image.tag', ownerId: chat.id, ownerKind: 'chat' }), {
         connectionId: conn.id,
         model,
         systemPrompt,

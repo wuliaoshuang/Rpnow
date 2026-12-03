@@ -626,7 +626,8 @@ console.log('# 溢出 / 44px / 深色与护眼');
 check('目录页没有横向溢出', (await overflowing('main [data-nv-root]')).length === 0, JSON.stringify(await overflowing('main [data-nv-root]')));
 {
   const box = await writeBtn().boundingBox();
-  check('目录页主按钮够 44px', !!box && box.height >= 44 && box.width >= 330 && (await small(['main [data-direction-open]'])).length === 0, JSON.stringify([box, await small(['main [data-direction-open]'])]));
+  // 卡片式改版：按钮在卡片里，占满卡片内宽（390 宽屏上 324px 左右）
+  check('目录页主按钮够 44px', !!box && box.height >= 44 && box.width >= 320 && (await small(['main [data-direction-open]'])).length === 0, JSON.stringify([box, await small(['main [data-direction-open]'])]));
 }
 await page.locator('[data-direction-open]').click();
 await page.locator('[data-direction-item="2"]').waitFor({ timeout: 15000 });
